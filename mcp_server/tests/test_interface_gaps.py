@@ -188,13 +188,18 @@ class CliTests(TestCase):
     def test_looks_topic(self):
         with patch.object(cli.CliptudeClient, "list_looks", return_value={}) as looks, patch.object(cli, "_print"):
             cli.main(["looks", "--topic", "Viking raids", "--format", "faceless_documentary"])
-        looks.assert_called_once_with(topic="Viking raids", format="faceless_documentary")
+        looks.assert_called_once_with(topic="Viking raids", format="faceless_documentary", genre=None, category=None)
+        with patch.object(cli.CliptudeClient, "list_looks", return_value={}) as looks, patch.object(cli, "_print"):
+            cli.main(["looks", "--genre", "Documentary", "--category", "Investigative journalism"])
+        looks.assert_called_once_with(topic=None, format=None, genre="Documentary", category="Investigative journalism")
         client = cli.CliptudeClient.__new__(cli.CliptudeClient)
         with patch.object(cli.CliptudeClient, "request", return_value={}) as req:
             client.list_looks(topic="  Viking raids ", format="faceless_documentary")
             client.list_looks()
+            client.list_looks(genre=" Explainer ", category="Maps")
         self.assertEqual(req.call_args_list[0].kwargs["params"], {"topic": "Viking raids", "format": "faceless_documentary"})
         self.assertIsNone(req.call_args_list[1].kwargs["params"])
+        self.assertEqual(req.call_args_list[2].kwargs["params"], {"genre": "Explainer", "category": "Maps"})
 
     def test_voice_design_settings(self):
         with patch.object(cli.CliptudeClient, "update_designed_voice_settings", return_value={}) as update, \

@@ -729,7 +729,9 @@ def main(argv: list[str] | None = None) -> None:
 
     lk = sub.add_parser("looks", help="List the offered Looks (formats, colours, boards, sample reel)")
     lk.add_argument("--topic", default="", help="The video's title or description: the Looks that fit it come first with suggested=true and a reason")
-    lk.add_argument("--format", default="", help="Only suggest Looks that work with this format")
+    lk.add_argument("--format", default="", help="Only Looks that work with this format")
+    lk.add_argument("--genre", default="", help="Only Looks made for this kind of video (Documentary, Explainer, News & Briefings, ...)")
+    lk.add_argument("--category", default="", help="Only Looks in this category (Investigative journalism, Narrative storytelling, ...; a topic or visual style works too)")
     lt = sub.add_parser("look-template", help="Save a Look as one of your templates; prints the template")
     lt.add_argument("slug", help="Look slug from `cliptude looks`")
     lt.add_argument("--name", default="", help="Template name (default: the Look's name)")
@@ -1325,7 +1327,8 @@ def main(argv: list[str] | None = None) -> None:
                                           captions=args.captions,
                                           **({"brand_kit": new_kit} if new_kit is not None else {})))
         elif args.cmd == "looks":
-            _print(client.list_looks(topic=args.topic or None, format=args.format or None))
+            _print(client.list_looks(topic=args.topic or None, format=args.format or None,
+                                     genre=args.genre or None, category=args.category or None))
         elif args.cmd == "docs":
             _run_docs(client, args)
         elif args.cmd == "look-template":

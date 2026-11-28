@@ -577,7 +577,8 @@ class CliptudeClient:
     def create_template(self, *, name: str, format: str, settings: dict[str, Any],
                         brand_kit_id: int | None = None, show_logo: bool | None = None,
                         look: str | None = None, captions: bool | None = None,
-                        brand_kit: dict[str, Any] | None = None) -> Any:
+                        brand_kit: dict[str, Any] | None = None, look_overrides: dict[str, Any] | None = None,
+                        visual_identity: dict[str, Any] | None = None) -> Any:
         """Create a ready-to-use template from settings (no create wizard); optional brand kit (an existing one by
         id, or ``brand_kit``: a new kit made and attached in the same call), logo, Look and whole-video captions
         (off by default)."""
@@ -586,6 +587,10 @@ class CliptudeClient:
         if captions is not None:
             settings["captions_enabled"] = bool(captions)
         body: dict[str, Any] = {"name": name, "format": format, "settings": settings}
+        if look_overrides is not None:
+            body["look_overrides"] = look_overrides
+        if visual_identity is not None:
+            body["visual_identity"] = visual_identity
         if look:
             body["look"] = look
         if brand_kit_id is not None:
@@ -600,11 +605,23 @@ class CliptudeClient:
 
     def update_template(self, template_id: str, *, name: str | None = None, brand_kit_id: int | None = None,
                         show_logo: bool | None = None, look: str | None = None,
-                        captions: bool | None = None, brand_kit: dict[str, Any] | None = None) -> Any:
+                        captions: bool | None = None, brand_kit: dict[str, Any] | None = None,
+                        look_overrides: dict[str, Any] | None = None,
+                        visual_identity: dict[str, Any] | None = None,
+                        generation_model: str | None = None, film_mode_tier: str | None = None) -> Any:
         """Rename a template, set its brand kit (0 = the user's default kit, or ``brand_kit``: a new kit made and
-        attached in the same call), its logo switch, its Look ('' removes the Look) or its whole-video captions."""
+        attached in the same call), its logo switch, its Look ('' removes the Look), its whole-video captions, or its
+        model (generation_model, and Cliptude Magma's film_mode_tier)."""
         new_kit = self._inline_brand_kit(brand_kit, brand_kit_id)
         body: dict[str, Any] = {}
+        if generation_model is not None:
+            body["generation_model"] = generation_model
+        if film_mode_tier is not None:
+            body["film_mode_tier"] = film_mode_tier
+        if look_overrides is not None:
+            body["look_overrides"] = look_overrides
+        if visual_identity is not None:
+            body["visual_identity"] = visual_identity
         if captions is not None:
             body["captions"] = bool(captions)
         if look is not None:
@@ -619,14 +636,20 @@ class CliptudeClient:
             body["show_logo"] = bool(show_logo)
         return self.request("PATCH", f"/api/v1/templates/{_uuid_seg(template_id, 'template_id')}", json_body=body)
 
-    def list_looks(self, topic: str | None = None, format: str | None = None) -> Any:
-        """The prebuilt Looks (colours, captions, footage grade, the boards that carry each), with sample reels.
-        With ``topic`` the best fits come first with ``suggested: true`` and a ``reason``; ``format`` limits them."""
+    def list_looks(self, topic: str | None = None, format: str | None = None, genre: str | None = None,
+                   category: str | None = None) -> Any:
+        """The prebuilt Looks (colours, captions, footage grade, the boards that carry each), with sample reels and a
+        ``details`` block each. With ``topic`` the best fits come first with ``suggested: true`` and a ``reason``;
+        ``format``, ``genre`` and ``category`` keep only the Looks that match."""
         params: dict[str, Any] = {}
         if topic and topic.strip():
             params["topic"] = topic.strip()[:2000]
         if format:
             params["format"] = format
+        if genre and genre.strip():
+            params["genre"] = genre.strip()
+        if category and category.strip():
+            params["category"] = category.strip()
         return self.request("GET", "/api/v1/looks", params=params or None)
 
     def save_look_as_template(self, slug: str, *, name: str | None = None, format: str | None = None) -> Any:

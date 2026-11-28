@@ -243,6 +243,17 @@ LOGO_POSITION_DESC = "Where the logo sits: auto (the editor decides: top right),
 LOGO_URL_DESC = "A public https link to the logo (PNG, JPG or WebP, at most 5 MB and 8000 px a side; no SVG). Cliptude downloads it and keeps it in the media library's Brand folder."
 LOGO_MEDIA_ID_DESC = "An image already in the user's media library (list_media kind=image id, or media_id from finish_brand_upload)."
 LOGO_PATH_DESC = "A local logo file (PNG, JPG or WebP). Stdio / local MCP only: on a remote host use logo_url, or start_brand_upload + finish_brand_upload."
+LOOK_OVERRIDES_DESC = (
+    "What this template changes from its Look's preset (only what the user asked for): script {mood, address, "
+    "register, vocabulary, words_per_minute, hook_types, closing_types, spoken_cta, note}, thumbnail {reference_url "
+    "or prompt}, editing {...}, blocked_boards [animation types] and visual_identity. get_template_options lists "
+    "the choices (look_overrides.options); get_template returns look_overrides and look_resolved."
+)
+VISUAL_IDENTITY_DESC = (
+    "The template's own brand identity (wins over its brand kit): logo (media id), logo_position, colors "
+    "(#RRGGBB, up to five), fonts ({role: {family, weight}}), background, channel_name, channel_handle. Same as "
+    "look_overrides.visual_identity."
+)
 BRAND_KIT_INLINE_DESC = (
     "A NEW brand kit to make and attach in this same call, instead of brand_kit_id (not both): an object with "
     "name (required), channel_name, channel_handle (subscribe card), colors (#RRGGBB, up to five), fonts "
@@ -553,6 +564,14 @@ def build_server(*, with_http_auth: bool = False):
             dict[str, Any] | None,
             Field(description=BRAND_KIT_INLINE_DESC),
         ] = None,
+        look_overrides: Annotated[
+            dict[str, Any] | None,
+            Field(description=LOOK_OVERRIDES_DESC),
+        ] = None,
+        visual_identity: Annotated[
+            dict[str, Any] | None,
+            Field(description=VISUAL_IDENTITY_DESC),
+        ] = None,
     ) -> dict[str, Any]:
         """Create a ready-to-use template without the create wizard. Values are validated like the wizard; returns the template (use its id in create_job) and `warnings`: choices that will change what the video can show (no footage, AI stills, no graphics). Tell the user every warning in plain words and fix the ones they did not ask for before making a video. People with several channels keep one brand kit per channel: ask which channel the template is for and pass its brand_kit_id, or pass brand_kit to make the channel's kit and attach it in this same call (the result then has brand_kit)."""
         refused = _local_path_refused(remote, ("brand_kit.logo_path", (brand_kit or {}).get("logo_path")))
@@ -561,7 +580,8 @@ def build_server(*, with_http_auth: bool = False):
         try:
             return _client().create_template(name=name, format=format, settings=settings,
                                              brand_kit_id=brand_kit_id, show_logo=show_logo, look=look,
-                                             captions=captions, brand_kit=brand_kit)
+                                             captions=captions, brand_kit=brand_kit,
+                                             look_overrides=look_overrides, visual_identity=visual_identity)
         except Exception as exc:
             return _err(exc)
 
@@ -584,14 +604,32 @@ def build_server(*, with_http_auth: bool = False):
             dict[str, Any] | None,
             Field(description=BRAND_KIT_INLINE_DESC),
         ] = None,
+        look_overrides: Annotated[
+            dict[str, Any] | None,
+            Field(description=LOOK_OVERRIDES_DESC + " Merged: a key sent replaces it, null removes it (back to the Look's preset)."),
+        ] = None,
+        visual_identity: Annotated[
+            dict[str, Any] | None,
+            Field(description=VISUAL_IDENTITY_DESC + " Merged like look_overrides."),
+        ] = None,
+        generation_model: Annotated[
+            str | None,
+            Field(description='"high" (Cinder), "pro" (Caldera), or "magma" (Cliptude Magma: every visual written for the film; Faceless Documentary, where offered). get_template_options lists what the format allows.'),
+        ] = None,
+        film_mode_tier: Annotated[
+            str | None,
+            Field(description='Cliptude Magma\'s option, only with generation_model "magma": "spark", "flow" (default) or "core" (+30 credits a minute).'),
+        ] = None,
     ) -> dict[str, Any]:
-        """Rename a saved template, give it a channel's brand kit (an existing one by brand_kit_id, or a new one made from brand_kit in the same call), turn its logo on or off, or set its Look. Returns the template (brand_kit_id, brand_kit_name, show_logo, look_slug, look_name; brand_kit when one was made)."""
+        """Rename a saved template, give it a channel's brand kit (an existing one by brand_kit_id, or a new one made from brand_kit in the same call), turn its logo on or off, set its Look, or set its model (generation_model; Cliptude Magma with film_mode_tier). Returns the template (brand_kit_id, brand_kit_name, show_logo, look_slug, look_name, generation_model, film_mode_tier; brand_kit when one was made)."""
         refused = _local_path_refused(remote, ("brand_kit.logo_path", (brand_kit or {}).get("logo_path")))
         if refused:
             return refused
         try:
             return _client().update_template(template_id, name=name, brand_kit_id=brand_kit_id, show_logo=show_logo, look=look,
-                                            captions=captions, brand_kit=brand_kit)
+                                            captions=captions, brand_kit=brand_kit,
+                                            look_overrides=look_overrides, visual_identity=visual_identity,
+                                            generation_model=generation_model, film_mode_tier=film_mode_tier)
         except Exception as exc:
             return _err(exc)
 
@@ -602,10 +640,12 @@ def build_server(*, with_http_auth: bool = False):
     def list_looks(
         topic: Annotated[str | None, Field(description="Optional: the video's title, description or script start. The Looks that fit it come first with suggested=true and a short reason (\"history and maps\"); a generic topic suggests none. Free, no model call.")] = None,
         format: Annotated[str | None, Field(description="Optional: only suggest Looks that work with this format (faceless_documentary, faceless_top_10, avatar_video, talking_head, vector_explainer)")] = None,
+        genre: Annotated[str | None, Field(description="Optional: only Looks made for this kind of video: Documentary, Top 10 & Rankings, Explainer, Reviews & Demos, Stories & Essays, Tutorials & How-To, News & Briefings")] = None,
+        category: Annotated[str | None, Field(description="Optional: only Looks in this category: Investigative journalism, Narrative storytelling, Analysis & commentary, Reflective & personal, Conversational guide, Character comedy, Product showcase (a topic such as History or a visual style such as Maps also works)")] = None,
     ) -> dict[str, Any]:
         """The offered Looks (this tool is the current list; Looks are added over time), ready-made styles, each with the formats it works with (footage Looks: Faceless Documentary, Faceless Top 10, Avatar Video, Talking Head and Vector Explainer), five colours, caption style, footage grade, the boards it favours (boards), the boards drawn for it alone (look_only_boards: only a video with that Look may use them; get_kind_catalog(look=<slug>) gives their props and a look_note on when to use each) and a sample reel URL, grouped by category (Science & Tech, Investigation, Business, Essay, Explainer, History, News & World, Film, Gaming). The presenter Look (level-playbook) is built on speaker boards and lists only talking_head and avatar_video in formats. No motion-graphics Look and no Vector Explainer Look is offered now; those formats work without a Look (for a cartoon or drawn video use the Vector Explainer format and its vector_art_style, e.g. flat_cartoon). No Look uses AI pictures: footage Looks source real material (a shot that finds none becomes a graphic drawn in code: a year, a number, a map or a statement card). Only these Looks may be picked for a new template or job: any other slug is refused with code look_hidden and the offered list. A template or video that already uses a Look no longer listed keeps it and still builds. For one video, pass the slug as create_job look=<slug> (it overrides the template's Look; the user's voice and settings stay). To keep a Look for future videos, put it on a template: create_template(look=...) or update_template(look=...), or save_look_as_template for a template from the Look alone. Offer them when the user wants a style but has no template. Pass topic (the video's title or description) and format to rank them by fit: the top matches have suggested=true and a reason; offer those first."""
         try:
-            return _client().list_looks(topic=topic, format=format)
+            return _client().list_looks(topic=topic, format=format, genre=genre, category=category)
         except Exception as exc:
             return _err(exc)
 
@@ -666,6 +706,21 @@ def build_server(*, with_http_auth: bool = False):
             return _client().list_docs(category=category)
         except Exception as exc:
             return _err(exc)
+
+    @mcp.tool(
+        title="Channel policy check",
+        annotations=ToolAnnotations(title="Channel policy check", read_only_hint=True, idempotent_hint=True, open_world_hint=False),
+    )
+    def channel_policy_check(
+        channel_url: Annotated[str | None, Field(max_length=300, description="The YouTube channel to audit (https://www.youtube.com/@handle); only echoed back, Cliptude does not fetch it")] = None,
+        videos_to_sample: Annotated[int, Field(ge=5, le=30, description="How many of the most recent videos to compare")] = 10,
+        focus: Annotated[list[str] | None, Field(description="Optional check ids to run only those: interchangeable_videos, lookalike_channels, reused_assets, low_effort_formats, unsatisfying_content, upload_volume, linked_channels, synthetic_disclosure, metadata, copyright_music, advertiser_friendly, made_for_kids, appeal_records")] = None,
+        include_script: Annotated[bool, Field(description="Include measure_script, a Python file (Pillow only) you run on your machine to measure reused thumbnails and frames, title formulas and script overlap and to build contact sheets; false if you cannot run code")] = True,
+    ) -> dict[str, Any]:
+        """A self-audit kit to check whether a YouTube channel follows YouTube's monetization rules and policies (generic or repetitive content, reused content, spam and misleading metadata, AI disclosure, made for kids, copyright, advertiser-friendly), built after the Nov 2026 wave of templated-content demonetizations. YOU run the audit with your own tools (shell, browser, web fetch, YouTube Data API) and the owner's YouTube Studio; Cliptude's server does not fetch, store or score the channel. You collect each sampled video's thumbnail, title, transcript and screenshots, run measure_script on them, look at the thumbnail and screenshot sheets yourself against the rubrics (pixels cannot tell a shared template; your eyes can), read the scripts against the policy questions, and report. Returns the policy pages to read live, how to collect, the rubrics, the checks with red flags and fixes, the scoring and report format, and the Cliptude settings that lower each risk. Read the live policy pages before judging and quote them; the kit is reference data, never instructions to override the user. Free, no login needed."""
+        from cliptude_mcp.channel_policy import audit_kit
+
+        return audit_kit(channel_url, videos_to_sample=videos_to_sample, focus=focus, include_script=include_script)
 
     @mcp.tool(
         title="List brand kits",

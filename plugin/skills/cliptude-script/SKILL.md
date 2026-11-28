@@ -84,16 +84,18 @@ Output **only** what the voiceover should say. Start on the first spoken word.
 
 **Accuracy:** every fact, date, and number must appear in the research notes. Do not invent. Do not repeat the same fact in full — new information each section. Weave last-30-day developments in if the notes have them.
 
-**Hook (first 5–15s):** confirm the title’s promise, then intrigue + stakes. Not a question as line one. Not “today we’ll explore”.
+**Hook (first 5–15s):** confirm the title’s promise, then intrigue + stakes. Pick a hook type, and on a channel use a different one from the last few videos: start inside the most dramatic moment, a contrarian claim the research supports, an open mystery, one specific question (never yes/no), then-vs-now, one person at a turning point, or the most surprising number. Not “today we’ll explore”.
 
-**After the hook:** one line that frames the payoff (“By the end of this video you’ll know…” — rewrite it so it fits **this** topic; do not paste a generic HVAC example).
+**Promise (optional):** after the hook has played out (about 20–90 seconds in), one sentence in the narrator’s own words on what the video will uncover — e.g. “This is the story of…” or the question it answers. Leave it out on some videos. Never “By the end of this video”, “In this video you’ll” or “This video will show you”: none of the reference channels behind our Looks word it that way, and the same line on every video reads as a template.
 
 **Body:**
 
-- Documentary: sequential story. Rehook between sections. Replace general statements with specific data (named reports, places, percentages) instead of “prices are rising”. Challenge at least one common belief if the research supports it.
-- Top 10: `At number ten…` through `At number one…`. Each number is a mini-story (unusual detail, human moment, twist), not a one-line fact. Rehook between numbers. Close with a recap that ties the ten together.
+- Documentary: sequential story. Move between sections with a mix of “but” turns, questions, contrasts, callbacks and time jumps, never the same device twice in a row; 9–12 sections for 8+ minutes. Replace general statements with specific data (named reports, places, percentages) instead of “prices are rising”. Challenge at least one common belief if the research supports it.
+- Top 10: `At number ten…` through `At number one…`. Each number is a mini-story (unusual detail, human moment, twist), not a one-line fact. Vary the hand-off between numbers. After number one, end with one of the endings below.
 
-**Close:** one takeaway line. No “like and subscribe” essay.
+**Close:** vary it across a channel’s videos: what the story means, a return to the opening image, a short sign-off with no recap, the thread still open, or one open question (a recap only rarely). Then at most one ask (subscribe or a comment question). No “like and subscribe” essay.
+
+**Narrator:** keep one voice per channel (“I”, “we”, or a third-person documentary narrator). Light humour is fine where it fits.
 
 **TTS spelling (required):** years and numbers in full words (`twenty twenty-six`, `five hundred fifty dollars`, `sixty-five inch`). Expand abbreviations that contain periods (`United States` not `U.S.`, `Doctor` not `Dr.`, `versus` not `vs.`, `Saint Petersburg` not `St. Petersburg`).
 
