@@ -91,8 +91,9 @@ the visuals ("just make it"). Product videos too: `draft_product_script(..., pla
    use no LLM, 60/minute. Plan the boards as carefully as the pictures: a premium board on every fact, date, number,
    place and person the narration states (see "A board for every fact"), about 5 graphics a minute, ~70% of them
    premium boards covering ~55% of the runtime. `few_graphics`, `few_boards` and `low_board_share` are errors:
-   the plan does not lock until you add the boards (render-only too; see its section for boards that need no
-   picture). Only if the user asked for a light touch, set `"sparse_graphics": true` and they stay warnings. Fix
+   the plan does not lock until you add the boards. They stay warnings on a render-only job, on a plan whose beats
+   are mostly the user's own uploads (`keep`), and when the user asked for a light touch (`"sparse_graphics": true`):
+   a user who brought every picture decides how many boards go on it. Fix
    `slow_opening` and `graphic_gap` like errors too: a documentary without them is a slideshow. Other warnings
    and the scorecard are advice.
 7. **Lock.** `lock_plan` stores it and applies its `look`. You can lock again to replace it until you continue,
@@ -108,6 +109,8 @@ the visuals ("just make it"). Product videos too: `draft_product_script(..., pla
    `your URL`, `stock footage`, `stock photo`, `web video`, `web image`, `AI still`, `reused` (a file another beat
    also shows), `text card` (a last-resort plate) or `kept` (a file you put back with `media.keep`); both endpoints
    list them in `source_labels`. Each used file also carries `keep`, a 12-character id (`picture_keep` on a graphic).
+   Your uploads' `keep` is in the upload's answer; the file name you uploaded is read as its `keep` too (with a
+   warning), and a wrong `keep` error lists this job's files with their ids.
    `get_plan_review` also returns `quality_findings`: Cliptude's quality checks on the build, which ship as
    warnings rather than blocking it. Fix every finding with `fix_in: "plan"` in a revision (step 10), following its
    `how` (an opening figure on a picture, a graphic in every long stretch, sharper queries for fallbacks). Findings
@@ -345,7 +348,8 @@ and generates nothing: it aligns your voiceover, builds the plan you lock and re
   `percentage_bar_chart`), lists and steps (`bullet_point_overlay`, `five_step_timeline`), headings and lower
   thirds. Give a board with a picture slot one of your uploads, or leave the slot empty and it shows the footage
   under it. A plan of two minutes or more with no graphics is refused (`no_graphics`) unless the user asked for
-  none (`"no_graphics": true`). Transitions, sound effects and library music work as in any plan; none of
+  none (`"no_graphics": true`) or few (`"sparse_graphics": true`); the density rules stay warnings here.
+  Transitions, sound effects and library music work as in any plan; none of
   this costs anything extra.
 - A beat with your own clip or capture holds still unless you set `camera`.
 - A full-frame or plate-capable board shows the picture of the beat under it (from slightly before it starts) as its
@@ -813,7 +817,7 @@ where the narration is about that weather, fire or night sky. A treatment listed
   on the first beat that starts after the board ends, and let the board's own entrance open the entry.
 - `transition_in` on a beat is the join on the cut into it: a `slug` from the catalog's `transitions` (e.g. `fade`,
   `film-burn`, `glitch`, `zoom`, `whip-pan`, `wipe-left`, `iris`, `paper-tear`), `"none"` for a hard cut, or `"auto"`
-  (the default: Cliptude decides, at about one join per 10–15 s). Not on the first beat. `transition_sound` (a sound
+  (the default: Cliptude decides, at about one join per 10–15 s). A join on the first beat is ignored. `transition_sound` (a sound
   id or `"none"`) replaces the join's own sound; it needs a `transition_in` slug.
 - `reveal_next` on a beat joins it and the next beat into one moving A→B shot, styled by a `style` from the catalog's
   `reveal_styles` (`whip_pan`, `crash_zoom`, `split_wipe`, `modern_film_burn`, …; each has a preview video). Both beats
@@ -892,8 +896,14 @@ on a counter (use `giant_centered_year`), an overlay on a board, a `transition_i
 covers (there is no cut to see), bad media (unknown slot, not exactly one source, private or non-http URL),
 overlapping boards, bad beats, `radial_wash` on history/minimalist/sports, unknown camera/treatment, invalid `look`
 values or colours, ranked/presenter items on the wrong format or overlapping, unknown transition slugs, reveal styles
-or sound ids, a transition on the first beat or inside a reveal, a reveal chained onto a reveal, sounds while sound
+or sound ids, a transition inside a reveal, a reveal chained onto a reveal, sounds while sound
 effects are off, and transitions while transitions are off or excluded.
+
+**Words read as ours** (each with a `renamed_field` warning; write ours next time): `transition_in` `"cut"` means
+`"none"`, `camera` `"static"` means `"none"`, `from_sentence` means `sentence_id`, `film_treatment` means
+`treatment`, a missing `version` means `"cliptude.plan/v1"`, a graphic's `type` means `kind` (or `animation_type`),
+a graphic with no `id` is numbered, and `query` / `url` / `person` / `keep` (or `visual`) on a beat move under
+`media`. `to_sentence` is ignored (a beat runs until the next one). An unknown `look` field is ignored with a warning.
 
 ## Scorecard targets (from reference videos; advisory)
 Graphics/min ≈ 4.9 (3.6–6.7); ~55% of runtime covered (50–60%); ≥80% of graphics starting on a sentence start; first graphic
