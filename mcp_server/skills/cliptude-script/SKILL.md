@@ -106,8 +106,11 @@ If the user asked **Cliptude** to write a script and stop (no video), skip this 
 ## Step 4 — Hand off
 
 1. Write `script.txt` (plain text, spoken words only).
-1a. **Show the user the script and wait for their OK** (or their edits) before any job: once it is voiced it
-    cannot change. This is the default for every format; let Cliptude write the script only when the user asks.
+1a. **The user approves the script once, together with the price:** call the job tool (step 2) without
+    `review_token`; it answers with its review and does nothing. Show the script (in full) and that review in ONE
+    message and ask once; their OK (or their edits, then a new review) covers both. Once it is voiced it cannot
+    change. Never ask for a separate script approval before the review: that is a second round of questions. Let
+    Cliptude write the script only when the user asks.
 2. Generate with `--script-file` (or MCP `create_job` `script=`; for Faceless Documentary, Top 10, Avatar Video
    and Vector Explainer plans, `create_plan_job` `script=`; for product videos, `draft_product_script` `script=`). Do **not** also dump the same text into `prompt`.
 3. `generate` / `create_job` returns immediately. Poll status. Do not wait for the MP4.

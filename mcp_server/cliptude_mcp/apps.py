@@ -74,6 +74,7 @@ WIDGETS: dict[str, tuple[str, str, str]] = {
 REVIEW_TOOLS: tuple[str, ...] = (
     "create_job", "create_plan_job", "create_script", "create_voiceover", "continue_job", "render_product_video",
     "draft_product_script", "run_agent", "render_project", "create_avatar",
+    "generate_image", "generate_video", "generate_sound_effect", "generate_music", "remove_background",
 )
 # Of those, the ones that take acknowledge ids (the job review's acknowledgements_required).
 ACKNOWLEDGE_TOOLS: frozenset[str] = frozenset({

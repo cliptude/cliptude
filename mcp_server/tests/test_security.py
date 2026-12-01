@@ -275,6 +275,8 @@ class AnnotationsAndUntrustedTextTests(TestCase):
             "start_brand_upload", "finish_brand_upload",
             # Media library uploads: a file kept in the library (signed upload, local paths, a public link).
             "start_library_upload", "finish_library_upload", "upload_to_library", "import_media",
+            # Media tools: each paid generation (428 price review first) makes a new file.
+            "generate_image", "generate_video", "generate_sound_effect", "generate_music", "remove_background",
         }
         destructive = {"delete_vector_character", "abort_media_upload", "cancel_job", "cancel_agent_run",
                        "lock_plan", "run_agent", "edit_timeline", "restore_editor_version", "save_remixed_voice",

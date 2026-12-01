@@ -388,9 +388,16 @@ def merge_aroll(prompt: str | None, aroll: Any) -> str | None:
 
 
 def _review_job_fields(review_token: str | None, acknowledge: list[str] | None, review_only: bool | None,
-                       *, as_strings: bool = False) -> dict[str, Any]:
-    """The job review: Cliptude answers a job without a review_token with the review (HTTP 428)."""
+                       *, as_strings: bool = False, intake_id: str | None = None,
+                       skill_version: str | None = None) -> dict[str, Any]:
+    """The job review: Cliptude answers a job without a review_token with the review (HTTP 428).
+    intake_id fills what the request leaves empty from the one-round intake; skill_version lets Cliptude say
+    when the agent's copy of the cliptude-plan skill is out of date."""
     out: dict[str, Any] = {}
+    if intake_id:
+        out["intake_id"] = str(intake_id)
+    if skill_version:
+        out["skill_version"] = str(skill_version)
     if review_token:
         out["review_token"] = str(review_token)
     if acknowledge:
@@ -962,6 +969,8 @@ class CliptudeClient:
         sponsor_bumpers: bool | None = None,
         aroll: Any = None,
         include_aroll: bool | None = None,
+        intake_id: str | None = None,
+        skill_version: str | None = None,
     ) -> Any:
         if voiceover_path and voiceover_url:
             raise CliptudeApiError("Give voiceover_path or voiceover_url, not both.")
@@ -1039,7 +1048,8 @@ class CliptudeClient:
                 captions=captions,
                 look=look,
                 brand_kit_id=brand_kit_id,
-                review=_review_job_fields(review_token, acknowledge, review_only),
+                review=_review_job_fields(review_token, acknowledge, review_only, intake_id=intake_id,
+                                          skill_version=skill_version),
             )
         if vo_path:
             extra_data = {
@@ -1062,7 +1072,8 @@ class CliptudeClient:
                 **({"brand_kit_id": str(int(brand_kit_id))} if brand_kit_id is not None else {}),
                 **({"include_aroll": "true" if include_aroll else "false"} if include_aroll is not None else {}),
                 **({"prompt": prompt} if prompt else {}),
-                **_review_job_fields(review_token, acknowledge, review_only, as_strings=True),
+                **_review_job_fields(review_token, acknowledge, review_only, as_strings=True, intake_id=intake_id,
+                                    skill_version=skill_version),
             }
             return self._create_job_multipart(
                 template_id=template_id,
@@ -1114,7 +1125,8 @@ class CliptudeClient:
         if brand_kit_id is not None:
             # The job's own brand kit (0 = the default kit); omitted = the template's.
             body["brand_kit_id"] = int(brand_kit_id)
-        body.update(_review_job_fields(review_token, acknowledge, review_only))
+        body.update(_review_job_fields(review_token, acknowledge, review_only, intake_id=intake_id,
+                                       skill_version=skill_version))
         return self.request("POST", "/api/v1/jobs", json_body=body)
 
     def _raise_http(self, resp, *, payload=None) -> None:
@@ -1558,9 +1570,12 @@ class CliptudeClient:
             params["types"] = ",".join(types)
         return self.request("GET", "/api/v1/catalog/kinds", params=params or None)
 
-    def put_plan(self, job_id: str, plan: dict[str, Any], *, dry_run: bool = True) -> Any:
+    def put_plan(self, job_id: str, plan: dict[str, Any], *, dry_run: bool = True,
+                 skill_version: str | None = None) -> Any:
         """Check a plan (dry_run) or lock it. A failing check returns its report, not an exception."""
-        path = f"/api/v1/jobs/{_uuid_seg(job_id)}/plan" + ("?dry_run=1" if dry_run else "")
+        query = [q for q in ("dry_run=1" if dry_run else "",
+                             f"skill_version={skill_version}" if skill_version else "") if q]
+        path = f"/api/v1/jobs/{_uuid_seg(job_id)}/plan" + ("?" + "&".join(query) if query else "")
         try:
             return self.request("PUT", path, json_body=plan)
         except CliptudeApiError as exc:
@@ -1750,6 +1765,36 @@ class CliptudeClient:
 
     def get_account(self) -> Any:
         return self.request("GET", "/api/v1/account")
+
+    def get_skill(self, name: str | None = None, *, section: str | None = None, offset: int = 0,
+                  raw: bool = False) -> Any:
+        """Cliptude's agent skills as the server has them now (no login needed). raw: the whole SKILL.md."""
+        if not name:
+            return self._public_get("/api/v1/skills")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", str(name)):
+            raise CliptudeApiError("name must be a skill name such as cliptude-plan (cliptude skill lists them).",
+                                   status=400)
+        params: dict[str, Any] = {}
+        if raw:
+            params["raw"] = "1"
+        if section:
+            params["section"] = section
+        if offset:
+            params["offset"] = offset
+        return self._public_get(f"/api/v1/skills/{name}", params or None)
+
+    def get_skill_text(self, name: str, *, section: str | None = None) -> dict[str, Any]:
+        """The whole skill (or one section): every part joined, so a long skill reads in one call."""
+        first = self.get_skill(name, section=section)
+        parts, nxt = [first.get("text") or ""], first.get("next_offset")
+        while nxt:
+            part = self.get_skill(name, section=section, offset=int(nxt))
+            parts.append(part.get("text") or "")
+            nxt = part.get("next_offset")
+        return {**first, "text": "".join(parts), "next_offset": None}
+
+    def intake(self, body: dict[str, Any]) -> Any:
+        return self.request("POST", "/api/v1/intake", json_body=body)
 
     # Browser pickers (clients without MCP Apps widgets) ---------------------------------------------
 

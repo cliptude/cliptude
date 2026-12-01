@@ -461,6 +461,52 @@ def _wait(fetch, status_of, *, interval: float = 10.0, timeout: float = 3600.0):
         time.sleep(interval)
 
 
+def _skill_file(path: str) -> Path:
+    p = Path(path).expanduser()
+    return p / "SKILL.md" if p.is_dir() or not p.suffix else p
+
+
+def _run_skill(client: CliptudeClient, args) -> None:
+    """cliptude skill [NAME] [--section S] [--save PATH] [--check PATH]: the skills as the server has them now."""
+    import hashlib
+
+    if not args.name:
+        if args.save or args.check or args.section:
+            raise CliptudeApiError("Name the skill: cliptude skill cliptude-plan ...")
+        payload = client.get_skill()
+        if args.json:
+            _print(payload)
+            return
+        for row in payload.get("skills") or []:
+            print(f"{row.get('name'):<18} {row.get('version')}  {row.get('chars'):>7,} chars  "
+                  f"{(row.get('description') or '')[:90]}")
+        return
+    if args.check or args.save:
+        current = client.get_skill(args.name, raw=True)
+        if args.check:
+            target = _skill_file(args.check)
+            if not target.is_file():
+                raise CliptudeApiError(f"No SKILL.md at {target}.")
+            mine = hashlib.sha256(target.read_bytes()).hexdigest()[:12]
+            same = mine == current.get("version")
+            print(f"{args.name}: {'up to date' if same else 'out of date'} (yours {mine}, current "
+                  f"{current.get('version')}){'' if same else f'. Update: cliptude skill {args.name} --save {args.check}'}")
+            if not same and not args.save:
+                raise SystemExit(1)
+        if args.save:
+            target = _skill_file(args.save)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(current.get("raw") or "", encoding="utf-8")
+            print(f"Saved {args.name} {current.get('version')} to {target}")
+        return
+    payload = client.get_skill_text(args.name, section=args.section or None)
+    if args.json:
+        _print(payload)
+        return
+    print(payload.get("text", ""))
+    print(f"\n[{args.name} version {payload.get('version')}]", file=sys.stderr)
+
+
 def _run_docs(client: CliptudeClient, args) -> None:
     """cliptude docs search|read|list: Markdown and plain text by default, --json for the API response."""
     cmd = args.docs_cmd
@@ -738,6 +784,24 @@ def main(argv: list[str] | None = None) -> None:
     lt.add_argument("--format", default="", help="One of the Look's formats (default: its own)")
     sub.add_parser("brand-kits", help="List your brand kits (id for --brand-kit)")
 
+    sk = sub.add_parser(
+        "skill",
+        help="Cliptude's agent skills as they are now: list, print, save or check an installed copy (no login needed)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "examples:\n"
+            "  cliptude skill                                   # list skills and their versions\n"
+            "  cliptude skill cliptude-plan                     # print the current skill\n"
+            "  cliptude skill cliptude-plan --section Flow      # one section\n"
+            "  cliptude skill cliptude-plan --check ~/.claude/skills/cliptude-plan\n"
+            "  cliptude skill cliptude-plan --save ~/.claude/skills/cliptude-plan   # update an installed copy"
+        ),
+    )
+    sk.add_argument("name", nargs="?", default="", help="cliptude, cliptude-plan or cliptude-script")
+    sk.add_argument("--section", default="", help="Only this section heading and its subsections")
+    sk.add_argument("--save", default="", help="Write the full SKILL.md here (a file, or a folder for SKILL.md)")
+    sk.add_argument("--check", default="", help="Say whether the SKILL.md at this path (file or folder) is current")
+    sk.add_argument("--json", action="store_true", help="Print the JSON response")
     dc = sub.add_parser("docs", help="Search and read the Cliptude docs as Markdown (no login needed)")
     dc_sub = dc.add_subparsers(dest="docs_cmd", required=True)
     dcs = dc_sub.add_parser("search", help="Docs sections that answer a question (title, section, url, excerpt)")
@@ -1331,6 +1395,8 @@ def main(argv: list[str] | None = None) -> None:
                                      genre=args.genre or None, category=args.category or None))
         elif args.cmd == "docs":
             _run_docs(client, args)
+        elif args.cmd == "skill":
+            _run_skill(client, args)
         elif args.cmd == "look-template":
             _print(client.save_look_as_template(args.slug, name=args.name or None, format=args.format or None))
         elif args.cmd == "brand-kits":
