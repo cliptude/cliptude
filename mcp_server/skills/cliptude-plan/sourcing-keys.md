@@ -1,8 +1,10 @@
-# Keys an agent's own tools use to find media for a render-only Cliptude plan.
-# These are the user's own accounts, not Cliptude's: Cliptude never needs them and never sees them.
-# Copy to your agent's environment (.env), fill in the ones you use, and never paste a key into a plan.
-# Names are a suggestion; use whatever your own tools expect.
+# Sourcing keys
 
+Keys an agent's own tools use to find media for a render-only Cliptude plan. These are the user's own accounts,
+not Cliptude's: Cliptude never needs them and never sees them. Copy the lines you use into your agent's environment
+(`.env`), fill them in, and never paste a key into a plan. The names are a suggestion; use whatever your own tools expect.
+
+```bash
 # Free stock photos and video (commercial use without credit; read the license for people, brands and logos)
 PEXELS_API_KEY=              # https://www.pexels.com/api/
 PIXABAY_API_KEY=             # https://pixabay.com/api/docs/
@@ -32,3 +34,4 @@ OXYLABS_PASSWORD=
 OPENAI_API_KEY=              # images (gpt-image)
 REPLICATE_API_TOKEN=         # many open image and video models
 FAL_KEY=                     # image and video models on fal.ai
+```

@@ -396,7 +396,7 @@ each one in a published video: Cliptude stores and renders what you send. Good s
   the user may use: public domain, Creative Commons, the user's own or licensed footage, and the fair-use excerpts above.
 - **The user's own material:** their footage, photos, screen recordings and documents.
 - **Pictures you generate** with an image or video model the user has a key for.
-If a key is needed, ask the user to add it to your environment; `sourcing.env.example` next to this skill lists the
+If a key is needed, ask the user to add it to your environment; `sourcing-keys.md` next to this skill lists the
 ones the sources above use. Never put a key in a plan.
 
 **Using the user's own browser.** When your host can drive the user's Chrome (the Claude in Chrome extension, or Chrome
