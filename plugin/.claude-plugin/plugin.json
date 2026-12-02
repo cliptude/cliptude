@@ -1,8 +1,7 @@
 {
   "name": "cliptude",
-  "displayName": "Cliptude",
-  "version": "1.0.31",
-  "description": "Make 6–60 minute faceless YouTube videos from Claude: research and write the narration, plan every visual, then let Cliptude voice, source footage and render a 16:9 MP4 on your Cliptude account.",
+  "version": "1.1.0",
+  "description": "Review, edit and export your Cliptude videos from Claude: see every scene, make exact timeline changes, restyle captions, swap in your own footage and music, export the MP4 and get its publish kit, and keep your media library and brand kits in order.",
   "author": {
     "name": "Cliptude",
     "email": "support@mg.cliptude.com",
@@ -14,14 +13,12 @@
   "keywords": [
     "video",
     "youtube",
-    "faceless",
-    "documentary",
-    "voiceover",
+    "video-editing",
+    "timeline",
+    "captions",
+    "brand-kit",
     "mcp"
   ],
-  "icon": "./logo.png",
-  "documentationUrl": "https://cliptude.com/docs/",
-  "supportUrl": "https://cliptude.com/docs/",
-  "privacyPolicyUrl": "https://cliptude.com/privacy/",
-  "termsOfServiceUrl": "https://cliptude.com/terms/"
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://cliptude.com/privacy/"
 }

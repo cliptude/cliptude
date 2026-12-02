@@ -2,7 +2,7 @@
   "mcpServers": {
     "cliptude": {
       "type": "http",
-      "url": "https://mcp.cliptude.com/mcp"
+      "url": "https://mcp.cliptude.com/directory/mcp"
     }
   }
 }
