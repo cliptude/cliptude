@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "cliptude",
+  "version": "1.1.0",
+  "description": "Review, edit and export your Cliptude videos: see every scene, make exact timeline changes, restyle captions, swap in your own footage and music, export the MP4 and get its publish kit, and keep your media library and brand kits in order.",
+  "author": {
+    "name": "Cliptude",
+    "email": "support@mg.cliptude.com",
+    "url": "https://cliptude.com"
+  },
+  "homepage": "https://cliptude.com/docs/",
+  "repository": "https://github.com/cliptude/cliptude",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "youtube",
+    "video-editing",
+    "timeline",
+    "captions",
+    "brand-kit",
+    "mcp"
+  ]
+}
