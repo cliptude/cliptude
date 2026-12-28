@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cliptude-mcp"
-version = "0.1.58"
+version = "0.1.59"
 description = "Cliptude jobs CLI and MCP server (thin client of /api/v1)."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,6 +15,12 @@ dependencies = [
   "mcp>=2.3.0,<3",
   "pydantic>=2.13.4,<3",
 ]
+
+[project.urls]
+Homepage = "https://cliptude.com/"
+Documentation = "https://cliptude.com/mcp/"
+Repository = "https://github.com/cliptude/cliptude"
+
 [project.scripts]
 cliptude = "cliptude_mcp.cli:main"
 cliptude-mcp = "cliptude_mcp.server:main"

@@ -152,6 +152,38 @@ None of them waits for a render; poll the status tool.
 
 ## MCP
 
+### How I see carousels
+
+`how_i_see` (REST `POST /api/v1/media-tools/how_i_see`, then poll `get_generation`) makes a 1080×1350
+"How I see every <topic>" cartoon carousel for X, LinkedIn or Instagram. Send `topic`. Optional:
+`items` (titles, in order), `slide_count` (2–12, default 12), `handle` (footer, with or without @),
+`style` (extra art direction), or `slides` (`title`, `line1`, `line2`, `art_prompt`) to skip the writing.
+The first call is the usual 428 review and includes `slides_text` (every title, the two lines, the picture).
+Approving with the same arguments and `review_token` draws those exact slides. Grok Imagine draws one
+cartoon per slide; the words are rendered in code (Space Grotesk), never by the image model. No new
+environment variable: pictures use the existing Kie key, writing uses the existing LLM key. Twelve slides
+with writing are 55 credits; the price for any other count is in the review and in `media_tool_prices`.
+`files` are the slide PNGs in order, then the contact sheet. `result` has `post_text`
+(`How I see every <topic>`), `first_reply` (`Which one did I get wrong?`), `slide_urls` and alt text.
+
+### Article graphics
+
+`article_graphic` (REST `POST /api/v1/media-tools/article_graphic`, then poll `get_generation`) draws a graphic for
+an article, thread or post in code (SVG/HTML in headless Chrome, ffmpeg for motion; no image model), so every word
+and number is exact. `type`: `whiteboard` (boxes and arrows: `layout`, `nodes`, `edges`, `groups`), `chart`
+(`labels`, `series`, `chart_type`), `table` (`columns`, `rows`, `highlight_column`), `screenshot` (`image_urls`,
+`highlights`), `terminal` (`steps` of `{command, output}`, MP4 + GIF) or `cover` (`title`, `image_urls`). `animate`
+on a whiteboard or chart adds an MP4 + GIF. The usual 428 review lists every word on it. 2 credits a still, 5
+animated or terminal. Runs on the `media_tools_cpu` queue. Docs: `/docs/article-graphics/`.
+
+### Motion graphics
+
+`motion_graphic` (REST `POST /api/v1/media-tools/motion_graphic`, then poll `get_generation`) makes one animated
+catalog graphic by itself: a 1080p MP4 and a PNG, no Cliptude video needed. Find one with
+`get_kind_catalog(standalone=true)`, read its fields with `types=["<graphic>"]`, and send `graphic` + `props`
+(plus `image_urls`, `aspect_ratio`, `duration_seconds` 2-15, `accent_color`, `still_only`). Missing fields and the
+catalog's sample text are refused before any charge. 5 credits animated (10 for a 3D graphic, 2-8 s), 2 for a still. Docs: `/docs/motion-graphics/`.
+
 Remote Streamable HTTP: `https://mcp.cliptude.com/mcp` (OAuth or Bearer).
 
 ```bash

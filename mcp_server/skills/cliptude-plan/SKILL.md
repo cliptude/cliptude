@@ -150,7 +150,8 @@ as `skill_version` to `create_plan_job` and `check_plan`: an answer with `skill_
      under it counts), the same picture twice in a row or coming back across a stretch between boards
      (`same_picture_run`), an opening with fewer than three pictures in 15 s.
    Fix with a new query that names the story's setting plus `negatives` for what came back, a `phrase` split for a
-   held still, or `{"keep": "<id>"}` of a picture you saw come back right on another beat.
+   held still, or `{"keep": "<id>"}` of an unused candidate (`get_plan_candidates`) that nothing else in the video
+   shows. Never fix a picture with one another beat or board already shows.
    **A clean `get_plan_review` is not a review:** no findings only means Cliptude's own checks passed. Look at
    the video with `view_scenes` from 0 to the end either way; `render_project` refuses an agent-planned job until
    every page has been seen (409 `frames_not_viewed` names where to continue).
@@ -286,10 +287,10 @@ this order, and the video needs two builds: one to review, one to ship.
 3. **A clip at least as long as its beat.** Measure what is left of the clip (`end_s` - `start_s`) against the
    beat's time on screen. If the clip is shorter, split the beat with a `phrase` or pick a longer clip. A short clip
    freezes on its last frame.
-4. **Each file once a minute, each board its own picture.**
+4. **Every picture once in the whole video, each board its own picture.**
    - The same `query` gives the same picture: five boards that each searched "Los Angeles skyline 2007" drew one
      still five times. Give every board a different subject.
-   - A board never shows the beat under it or beside it.
+   - A board never shows a picture a beat shows, anywhere in the video, and two boards never share one.
    - Two clips cut from the same trailer moment count as one picture.
 5. **A name card shows that person or nothing.**
    - Use `{"person": "<name>"}` or the `keep` of their own photo. A frame from a clip almost never shows the person
@@ -596,6 +597,15 @@ the presenter seconds you plan.
   the `keep` id on a premium image board: `transparent_image_title`, `title_subtitle_lower_third`,
   `bullet_point_overlay`, `text_list` or `large_number_text_overlay` (the price) all take a picture, and write
   the link or domain in a lower third. Quote only facts from the product page; never invent reviews or prices.
+- **Book and course mockups sell the creator's own product.** `book_hero_3d` (the book turns in 3D),
+  `book_open_spread` (it opens and turns real pages), `book_bundle_mockup` (book, tablet and fanned pages: what you
+  get), `book_series_stack` (2-4 books of a series) and `video_course_mockup` (the course plays on a laptop) draw the
+  creator's Creator Store ebook or course with a price chip, "Link in the description" and an optional QR of the shop
+  link. Use them only on the lines that present that product, once each. Their pictures are media `{"url": ...}` of
+  the store product (cover first, then interior pages; the course thumbnail), never a query: `check_plan` refuses
+  them for an account with no store product. Props: `title`, `priceLabel` ("$14", "Free"), `link` (the tracked
+  shop link from the description), `facts` (up to four, from the product), `pageCount`, `headline`; leave out what
+  the product does not give.
 - **Newest boards (Nov 2026)** — read each one's catalog entry before placing it: `fact_card_slide` (sourced facts on
   cards), `picture_label_plate` (a picture with a headline or tag plate), `story_clock_chips` (a picture with
   time/place chips and a clock or timer: "1775", "Berlin · October 1940"), `battle_formation_map` (troop formations and a battle plan),
@@ -766,7 +776,8 @@ libraries, archives), so write them the way a clip is titled, not the way a shot
   event or a board, and keep a document for the line that reads from it.
   Before about 1960, `"typed letter 1940s"` returns modern stock: ask for an archive photograph of a named place,
   unit, machine or event (`"de Havilland Hatfield factory 1942"`, `"Latchmere House"`) with `"modern"` in
-  `negatives`, and reuse the few real pictures with `keep` rather than fill with modern stand-ins.
+  `negatives`. When the archive runs out, use a map, a document or a quote board rather than a modern stand-in;
+  never show the same picture twice.
   On their lines show their place (named, or real footage of it), objects (a lamp, a door, an empty bed), hands,
   the sky, a map pin, and their words on a quote board. Where the narration names a place, show that place, never
   a lookalike (another lake for Lake Nyos). Generic subjects belong only on general lines (gas, pressure, bubbles).

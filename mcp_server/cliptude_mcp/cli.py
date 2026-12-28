@@ -1,8 +1,11 @@
 """Tiny CLI wrapping /api/v1: auth | pick | templates | template-create | template-update | template-options | looks |
 look-template | brand-kits | brand-kit | media | voices | voice-design | avatars | estimate | generate | editor | agent | render | script |
-voiceover | continue | status | jobs | account | cancel | docs.
+voiceover | continue | status | jobs | account | cancel | docs | 3d-options | 3d-check | 3d-quote | store | ebook.
 
-Live formats: faceless_documentary, faceless_top_10, avatar_video, talking_head, vector_explainer (16:9 only)."""
+Live formats: faceless_documentary, faceless_top_10, avatar_video, talking_head, vector_explainer (16:9 only).
+3D Explainer (blender_3d_explainer) where it is switched on for your account: Magma Core (Sonnet) only; see
+`cliptude 3d-options`, `cliptude 3d-check --title ... [--script-file]`, `cliptude 3d-quote ... [--script-file |
+--voiceover FILE]` and `--threed` on template-create; your own narration: `generate --script-file` or `--voiceover`."""
 
 from __future__ import annotations
 
@@ -12,6 +15,19 @@ import sys
 from pathlib import Path
 
 from cliptude_mcp.client import CliptudeApiError, CliptudeClient
+
+
+def _json_arg(raw: str, flag: str):
+    """A JSON object from a flag ("" = not given)."""
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError as exc:
+        raise CliptudeApiError(f"{flag} must be a JSON object: {exc}") from exc
+    if not isinstance(value, dict):
+        raise CliptudeApiError(f"{flag} must be a JSON object.")
+    return value
 
 
 def _print(payload) -> None:
@@ -304,6 +320,73 @@ def _run_media(client: CliptudeClient, args) -> None:
         _print(client.import_media(url=args.url, folder=args.folder, name=args.name, **_screenshot_kw(args)))
 
 
+def _wait_until(fetch, done, *, every: float = 10.0, limit: float = 3600.0):
+    import time
+
+    res = fetch()
+    deadline = time.time() + limit
+    while not done(res) and time.time() < deadline:
+        time.sleep(every)
+        res = fetch()
+    return res
+
+
+def _save_url(url: str, dest: str) -> None:
+    import httpx
+
+    with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
+        r.raise_for_status()
+        with open(dest, "wb") as fh:
+            for chunk in r.iter_bytes():
+                fh.write(chunk)
+    print(f"Saved {dest}", file=sys.stderr)
+
+
+def _run_clips(client: CliptudeClient, args) -> None:
+    """cliptude clips <job_id>: clips cut from a finished long video (/api/v1/jobs/<id>/clips)."""
+    import os
+
+    path = f"/api/v1/jobs/{args.job_id}/clips"
+    res = client.request("POST" if args.make else "GET", path)
+    if args.wait and res.get("status") == "building":
+        res = _wait_until(lambda: client.request("GET", path), lambda r: r.get("status") != "building", every=10,
+                          limit=900)
+    _print(res)
+    if args.download and res.get("status") == "ready":
+        os.makedirs(args.download, exist_ok=True)
+        for n, clip in enumerate(res.get("clips") or [], 1):
+            if clip.get("url"):
+                _save_url(clip["url"], os.path.join(args.download, f"{n:02d}.mp4"))
+
+
+def _run_style(client: CliptudeClient, args) -> None:
+    """cliptude style analyze|list|get|apply: saved style analyses (/api/v1/style-analyses)."""
+    path = "/api/v1/style-analyses"
+    cmd = args.style_cmd
+    if cmd == "analyze":
+        def call(token, _acks):
+            body = {"url": args.url, "refresh": bool(args.refresh)}
+            if token:
+                body["review_token"] = token
+            return client.request("POST", path, json_body=body)
+
+        res = _reviewed(args, call, heading="This style analysis costs credits:", question="Analyse this video?")
+        if args.wait and res.get("status") in ("queued", "analyzing"):
+            import time
+
+            deadline = time.time() + 600
+            while res.get("status") in ("queued", "analyzing") and time.time() < deadline:
+                time.sleep(5)
+                res = client.request("GET", f"{path}/{res['id']}")
+        _print(res)
+    elif cmd == "list":
+        _print(client.request("GET", path, params={"limit": args.limit}))
+    elif cmd == "get":
+        _print(client.request("GET", f"{path}/{args.analysis_id}"))
+    elif cmd == "apply":
+        _print(client.request("POST", f"{path}/{args.analysis_id}/apply", json_body={"template_id": args.template}))
+
+
 def _run_brand_kit(client: CliptudeClient, args) -> None:
     cmd = args.bk_cmd
     if cmd == "list":
@@ -347,6 +430,31 @@ def _add_sponsor_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sponsor-bumpers", action=argparse.BooleanOptionalAction, default=None,
                         help="'A word from our sponsor' / 'Back to the story' cards around it (on by default; "
                              "--no-sponsor-bumpers leaves them out)")
+
+
+def _add_pitch_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--pitch-product", default=None, metavar="ID|off",
+                        help="Pitch one of your store products (its id from your store; 'off' for none), educate "
+                             "then sell: a short mention after the hook and the main pitch near the end, a product "
+                             "card with a QR code, and its link at the top of the description. Default: the "
+                             "template's setting.")
+    parser.add_argument("--pitch-placement", default=None, choices=("both", "after_hook", "near_end"),
+                        help="Where the pitch goes (default both).")
+    parser.add_argument("--pitch-notes", default=None, help='A note for the pitch, e.g. "mention the free checklist".')
+
+
+def _pitch_from_args(args):
+    product = getattr(args, "pitch_product", None)
+    if product is None:
+        return None
+    if str(product).strip().lower() in ("off", "none", ""):
+        return "off"
+    out = {"product_id": str(product).strip()}
+    if getattr(args, "pitch_placement", None):
+        out["placement"] = args.pitch_placement
+    if getattr(args, "pitch_notes", None) is not None:
+        out["notes"] = args.pitch_notes
+    return out
 
 
 def _add_aroll_args(parser: argparse.ArgumentParser, *, include: bool = True) -> None:
@@ -752,6 +860,9 @@ def main(argv: list[str] | None = None) -> None:
         metavar="KEY=VALUE",
         help="One setting; VALUE is parsed as JSON when possible (true, 0.4, [\"a\"]), else a string. Repeatable.",
     )
+    tc.add_argument("--threed", default="", metavar="JSON",
+                    help='3D Explainer settings, e.g. \'{"art_direction": "dark_studio", "object_branding": '
+                         '{"text": "GLASSBOX GARAGE", "placements": ["number_plates"]}, "realism": "mixed"}\'')
     _add_thumbnail_args(tc, scope="every video from this template")
     _add_branding_args(tc)
     _add_new_brand_kit_arg(tc)
@@ -769,10 +880,26 @@ def main(argv: list[str] | None = None) -> None:
     )
     tu.add_argument("template", help="Template name or UUID")
     tu.add_argument("--name", default=None, help="New name")
+    tu.add_argument("--threed", default="", metavar="JSON", help="3D Explainer settings to merge (see template-create)")
+    _add_pitch_args(tu)
     _add_branding_args(tu)
     _add_new_brand_kit_arg(tu)
     _add_captions_arg(tu, scope="every video from this template")
 
+    sub.add_parser("3d-options", help="3D Explainer: house styles, object branding, realism, prices, library")
+    c3 = sub.add_parser("3d-check", help="3D Explainer: does a topic suit 3D? (verdict, reasons, assets, rewording)")
+    c3.add_argument("--title", required=True)
+    c3.add_argument("--prompt", default="")
+    c3.add_argument("--script-file", default="", help="Your own narration (text file): judged with the title")
+    q3 = sub.add_parser("3d-quote", help="3D Explainer: price a film before it starts (credits, cap, delivery)")
+    q3.add_argument("--template", default="", help="3D Explainer template name or UUID")
+    q3.add_argument("--title", default="")
+    q3.add_argument("--prompt", default="")
+    q3.add_argument("--duration", default="", help="Length bucket from 3d-options (durations)")
+    q3.add_argument("--hero-seconds", type=float, default=None, help="Seconds of realistic hero motion to quote")
+    q3.add_argument("--script-file", default="", help="Your own narration (text file): priced by its words")
+    q3.add_argument("--voiceover", default="", help="Your own narration audio file: priced by its length")
+    q3.add_argument("--voiceover-seconds", type=float, default=None, help="Length of your voiceover in seconds")
     lk = sub.add_parser("looks", help="List the offered Looks (formats, colours, boards, sample reel)")
     lk.add_argument("--topic", default="", help="The video's title or description: the Looks that fit it come first with suggested=true and a reason")
     lk.add_argument("--format", default="", help="Only Looks that work with this format")
@@ -875,6 +1002,39 @@ def main(argv: list[str] | None = None) -> None:
     bkd = bk_sub.add_parser("delete", help="Delete a brand kit (its logo stays in your media library)")
     bkd.add_argument("kit_id", type=int)
     bkd.add_argument("--yes", action="store_true", help="Do not ask to confirm")
+
+    cl = sub.add_parser("clips", help="9:16 clips cut from a finished long video (free)")
+    cl.add_argument("job_id")
+    cl.add_argument("--make", action="store_true", help="Cut them when missing, failed or from an older export")
+    cl.add_argument("--wait", action="store_true", help="Wait for a build to finish")
+    cl.add_argument("--download", help="Save each clip into this folder")
+
+    sty = sub.add_parser(
+        "style",
+        help="Read a YouTube video's or Short's style once and reuse it (analyze, list, get, apply)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "examples:\n"
+            "  cliptude style analyze https://youtu.be/qV-JDd4V41k --wait\n"
+            "  cliptude style list\n"
+            "  cliptude style apply <analysis_id> --template <template_id>\n"
+            "A video already analysed is returned free; a new one is free within the plan's monthly allowance, "
+            "then 15 credits (only when it succeeds)."
+        ),
+    )
+    sty_sub = sty.add_subparsers(dest="style_cmd", required=True)
+    sta = sty_sub.add_parser("analyze", help="Read a video's style (saved; the same video is never paid twice)")
+    sta.add_argument("url", help="YouTube video or Short link (15 s to 40 min)")
+    sta.add_argument("--refresh", action="store_true", help="Read it again and pay, even though it is saved")
+    sta.add_argument("--wait", action="store_true", help="Wait until the analysis is done (up to 10 minutes)")
+    sta.add_argument("--review-token", help="From the price review, after you agreed to pay (only when it costs credits)")
+    stl = sty_sub.add_parser("list", help="Your saved style analyses and what a new one costs")
+    stl.add_argument("--limit", type=int, default=50)
+    stg = sty_sub.add_parser("get", help="One analysis: status, and the style when done")
+    stg.add_argument("analysis_id")
+    stp = sty_sub.add_parser("apply", help="Put a saved style on a template (long-form videos made with it)")
+    stp.add_argument("analysis_id")
+    stp.add_argument("--template", required=True, help="Template id (cliptude templates)")
 
     vd = sub.add_parser(
         "voice-design",
@@ -1106,11 +1266,12 @@ def main(argv: list[str] | None = None) -> None:
     _add_pronunciations_arg(g)
     g.add_argument("--vector-motion", default="", choices=["", "none", "video"], help='Vector Explainer: "none" = stills with camera moves, "video" = AI clips. Default: the template\'s')
     g.add_argument("--vector-art-style", default=None, choices=["", "flat", "luminous", "low_poly", "mannequin", "paper", "clay", "flat_cartoon"], help='Vector Explainer art style: flat, luminous (glowing, no outlines), low_poly (faceted 3D), mannequin (clay diorama), paper (layered cardstock) or clay (claymation); "" follows the Look. Default: the template\'s')
-    g.add_argument("--vector-image-model", default="", choices=["", "gpt_image", "grok"], help='Vector Explainer image model: gpt_image (more detail) or grok (simpler, cheaper). Default: the template\'s')
+    g.add_argument("--vector-image-model", default="", choices=["", "gpt_image", "grok"], help='Vector Explainer image model: grok (default, simpler, cheaper) or gpt_image (more detail). Default: the template\'s')
     _add_captions_arg(g, scope="this video")
     _add_job_look_arg(g)
     _add_sponsor_args(g)
     _add_aroll_args(g)
+    _add_pitch_args(g)
     g.add_argument("--vector-character", default="", help='Vector Explainer: character id from `cliptude vector-characters`, or "none". Default: the template\'s')
 
     sc = sub.add_parser(
@@ -1230,7 +1391,7 @@ def main(argv: list[str] | None = None) -> None:
     _add_pronunciations_arg(pj)
     pj.add_argument("--vector-motion", default="", choices=["", "none", "video"], help='Vector Explainer: "none" = stills with camera moves, "video" = AI clips. Default: the template\'s')
     pj.add_argument("--vector-art-style", default=None, choices=["", "flat", "luminous", "low_poly", "mannequin", "paper", "clay", "flat_cartoon"], help='Vector Explainer art style: flat, luminous (glowing, no outlines), low_poly (faceted 3D), mannequin (clay diorama), paper (layered cardstock) or clay (claymation); "" follows the Look. Default: the template\'s')
-    pj.add_argument("--vector-image-model", default="", choices=["", "gpt_image", "grok"], help='Vector Explainer image model: gpt_image (more detail) or grok (simpler, cheaper). Default: the template\'s')
+    pj.add_argument("--vector-image-model", default="", choices=["", "gpt_image", "grok"], help='Vector Explainer image model: grok (default, simpler, cheaper) or gpt_image (more detail). Default: the template\'s')
     _add_captions_arg(pj, scope="this video")
     _add_job_look_arg(pj)
     _add_sponsor_args(pj)
@@ -1347,11 +1508,20 @@ def main(argv: list[str] | None = None) -> None:
     c = sub.add_parser("cancel", help="Cancel a job that has not started (a queued or running video can't be cancelled)")
     c.add_argument("job_id")
 
+    from cliptude_mcp import scene3d_cli
+
+    scene3d_cli.add_parser(sub)
+    from cliptude_mcp import store_cli
+
+    store_cli.add_parser(sub)
     for job_parser in (g, sc, vo, pj):
         _add_review_args(job_parser)
     args = parser.parse_args(argv)
     if args.cmd == "auth":
         _run_auth(args.auth_cmd)
+        return
+    if args.cmd == "3d" and args.s3_cmd == "local":  # this computer's Blender: no sign-in needed
+        scene3d_cli.run_local(args)
         return
     if args.cmd == "use":
         _run_use(args.target)
@@ -1376,20 +1546,42 @@ def main(argv: list[str] | None = None) -> None:
             if thumbnail:
                 settings["thumbnail"] = thumbnail
             new_kit = _new_brand_kit_from_args(args)
+            threed = _json_arg(args.threed, "--threed")
             _print(client.create_template(name=args.name, format=args.format, settings=settings,
                                           brand_kit_id=args.brand_kit, show_logo=args.show_logo, look=args.look or None,
-                                          captions=args.captions,
+                                          captions=args.captions, **({"threed": threed} if threed is not None else {}),
                                           **({"brand_kit": new_kit} if new_kit is not None else {})))
         elif args.cmd == "template-update":
             new_kit = _new_brand_kit_from_args(args)
+            threed = _json_arg(args.threed, "--threed")
+            pitch = _pitch_from_args(args)
             if (args.name is None and args.look is None and args.brand_kit is None and args.show_logo is None
-                    and args.captions is None and new_kit is None):
-                raise CliptudeApiError("Give --name, --look, --brand-kit, --new-brand-kit, --show-logo / --no-show-logo "
-                                       "or --captions / --no-captions.")
+                    and args.captions is None and new_kit is None and threed is None and pitch is None):
+                raise CliptudeApiError("Give --name, --look, --brand-kit, --new-brand-kit, --show-logo / --no-show-logo, "
+                                       "--captions / --no-captions, --threed or --pitch-product.")
             _print(client.update_template(_resolve_template_id(client, args.template), name=args.name,
                                           brand_kit_id=args.brand_kit, show_logo=args.show_logo, look=args.look,
-                                          captions=args.captions,
+                                          captions=args.captions, **({"threed": threed} if threed is not None else {}),
+                                          **({"product_pitch": pitch} if pitch is not None else {}),
                                           **({"brand_kit": new_kit} if new_kit is not None else {})))
+        elif args.cmd == "3d-options":
+            _print(client.threed_options())
+        elif args.cmd == "3d-check":
+            script = Path(args.script_file).read_text(encoding="utf-8") if args.script_file else None
+            _print(client.threed_check(title=args.title, prompt=args.prompt or None, script=script))
+        elif args.cmd == "3d-quote":
+            script = Path(args.script_file).read_text(encoding="utf-8") if args.script_file else None
+            vo_seconds = args.voiceover_seconds
+            if args.voiceover and not vo_seconds:
+                from cliptude_mcp.client import _probe_local_video_duration_seconds
+
+                vo_seconds = _probe_local_video_duration_seconds(Path(args.voiceover))
+                if not vo_seconds:
+                    raise CliptudeApiError("Could not read the voiceover's length (needs ffprobe); pass --voiceover-seconds.")
+            _print(client.threed_quote(
+                template_id=_resolve_template_id(client, args.template) if args.template else None,
+                title=args.title or None, prompt=args.prompt or None, duration=args.duration or None,
+                hero_seconds=args.hero_seconds, script=script, voiceover_seconds=vo_seconds))
         elif args.cmd == "looks":
             _print(client.list_looks(topic=args.topic or None, format=args.format or None,
                                      genre=args.genre or None, category=args.category or None))
@@ -1403,6 +1595,14 @@ def main(argv: list[str] | None = None) -> None:
             _print(client.list_brand_kits())
         elif args.cmd == "brand-kit":
             _run_brand_kit(client, args)
+        elif args.cmd == "style":
+            _run_style(client, args)
+        elif args.cmd == "clips":
+            _run_clips(client, args)
+        elif args.cmd == "3d":
+            scene3d_cli.run_hosted(client, args)
+        elif args.cmd in ("store", "ebook"):
+            store_cli.run(client, args)
         elif args.cmd == "media":
             _run_media(client, args)
         elif args.cmd == "voice-design":
@@ -1504,6 +1704,7 @@ def main(argv: list[str] | None = None) -> None:
                 look=args.look,
                 brand_kit_id=args.brand_kit,
                 **_sponsor_kwargs(args),
+                **({"product_pitch": _pitch_from_args(args)} if _pitch_from_args(args) is not None else {}),
             ))
         elif args.cmd == "script":
             if not (args.prompt or "").strip():

@@ -38,6 +38,31 @@ class AuditKitTests(TestCase):
         urls = {p["url"] for p in channel_policy.POLICIES}
         self.assertIn("https://support.google.com/youtube/answer/9288567", urls)  # the howyoutubeworks URL was a 404
 
+    def test_kit_carries_the_enforcement_record_and_2027_thresholds(self):
+        kit = channel_policy.audit_kit()
+        self.assertIn("hand_made_is_not_safe", kit["enforcement_record"])
+        self.assertIn("https://support.google.com/youtube/answer/12843009", {p["url"] for p in kit["policies"]})
+
+    def test_dark_motion_graphics_frames_are_not_counted_as_reused(self):
+        import tempfile
+        from pathlib import Path
+
+        from PIL import Image, ImageDraw
+
+        from cliptude_mcp import channel_similarity
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # same centred blob on a navy ground, different picture brightness: dHash (signs of neighbour differences)
+            # calls these the same frame; the grey difference check does not
+            for v, (shape, colour) in enumerate([("ellipse", "white"), ("ellipse", (70, 70, 90))]):
+                d = Path(tmp) / f"v{v}" / "frames"
+                d.mkdir(parents=True)
+                (d.parent / "title.txt").write_text(f"video {v}")
+                im = Image.new("RGB", (480, 270), (10, 12, 40))
+                getattr(ImageDraw.Draw(im), shape)((160, 70, 320, 200), fill=colour)
+                im.save(d / "f05.jpg")
+            self.assertEqual(channel_similarity.measure(Path(tmp))["share_of_pairs"]["frames_reused"], 0.0)
+
     def test_unknown_focus_is_an_error(self):
         kit = channel_policy.audit_kit(focus=["nope"])
         self.assertIn("unknown check ids: nope", kit["error"])

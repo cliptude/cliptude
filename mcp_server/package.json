@@ -1,8 +1,8 @@
 {
   "name": "@cliptude/cli",
-  "version": "0.1.58",
+  "version": "0.1.59",
   "description": "Cliptude CLI — generate videos from saved templates.",
-  "homepage": "https://github.com/cliptude/cliptude#readme",
+  "homepage": "https://cliptude.com/",
   "bin": {
     "cliptude": "npm/bin/cliptude.js"
   },

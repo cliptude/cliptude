@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-KIT_VERSION = "2026-11-27"
+KIT_VERSION = "2026-12-04"
 
 # Every URL fetched and its page title checked on Nov 27 2026 (all 200). 1311392's live text names the sections the
 # checks use: "Inauthentic content" (renamed from "repetitious content"), "Generic or Repetitive Content" ("looks like
@@ -30,6 +30,13 @@ POLICIES: list[dict[str, str]] = [
     {"id": "ypp_overview", "name": "YouTube Partner Program overview and eligibility",
      "covers": "Eligibility, review, what happens when a channel is removed from YPP and how to reapply or appeal.",
      "url": "https://support.google.com/youtube/answer/72851"},
+    # Checked Dec 4 2026: from Feb 1 2027 NEW applicants need 1,000 subscribers plus 8,000 watch hours (365 days) or
+    # 20M Shorts views (90 days), double today's 4,000 / 10M; channels already in YPP keep their status. A channel
+    # demonetized in Nov 2026 reapplies after 90 days, i.e. after Feb 1, so it meets the new bar (TeamYouTube was
+    # asked about exactly this on Nov 30 by a creator whose reapply date was Feb 19 2027).
+    {"id": "ypp_changes_2027", "name": "Changes to the YouTube Partner Program (Feb 1 2027 thresholds)",
+     "covers": "New entry thresholds from Feb 1 2027 and the modules existing partners must accept by Jan 31 2027.",
+     "url": "https://support.google.com/youtube/answer/12843009"},
     {"id": "spam_deceptive", "name": "Spam policy (spam, deceptive practices and scams)",
      "covers": "Misleading titles, thumbnails and descriptions; repetitive or mass uploads; misleading metadata.",
      "url": "https://support.google.com/youtube/answer/2801973"},
@@ -49,6 +56,46 @@ POLICIES: list[dict[str, str]] = [
      "covers": "Using other people's footage, music and images; Content ID claims and copyright strikes.",
      "url": "https://support.google.com/youtube/answer/2797466"},
 ]
+
+# What TeamYouTube said on X from Nov 25 to Dec 4 2026, read from its public replies (x.com/TeamYouTube/with_replies,
+# search "from:TeamYouTube" + the policy words; 263 replies read, 147 creators answered about YPP removal, reinstatement or termination, counted once each; corpus with the creators'
+# own posts in research/channel_check/dec04/teamyoutube_replies_nov25_dec04.json). Shipped so the agent can tell the
+# owner what the labels mean and what has and has not worked; it is a record, not a rule.
+ENFORCEMENT_RECORD: dict[str, Any] = {
+    "period": "Nov 25 - Dec 4 2026, TeamYouTube's public replies on X",
+    "labels_used": {
+        "generic or repetitive content": "42 creators: 'After a manual review, we found that "
+                                         "a significant portion of your channel doesn't align with our policies, "
+                                         "specifically around generic or repetitive content'",
+        "unsatisfying or off-putting content": "49 creators, the most common label in this period; AI-voice story, sleep/healing music, Bible and "
+                                               "mythology channels among them",
+        "inauthentic content, mass-produced": "4 creators, e.g. Route None on Dec 3: 'in violation of our Inauthentic "
+                                              "Content guidelines regarding mass-produced material'. It is the "
+                                              "umbrella name (renamed from 'repetitious content' in July 2025) for the "
+                                              "same template / interchangeable test, not an upload-count rule",
+        "reused content": "6 creators: 'reuploading someone else's content without adding your own original touch'",
+    },
+    "replies_are_stock_text": "Upheld replies use the same sentences for every channel and name no videos; the "
+                              "owner will not get specifics, so the audit has to find the pattern itself.",
+    "manual_review_still_misses": "11 creators were put back in YPP in the same 10 days (16 terminations were upheld), several with 'a "
+                                  "mistake occurred during the review process': The Resurrectionists (235k subs, "
+                                  "generic/repetitive, 3 days after a Partner Manager invite), Bible Chronicles "
+                                  "Animation (492k, unsatisfying), Apex Psychology (generic/repetitive), ALScyborg (a "
+                                  "nonverbal ALS creator narrating with an AI copy of his own voice; unsatisfying), "
+                                  "PopcornSceneAI, Ghost Series, MundoGokuu (a wrong 'related channel' link).",
+    "what_the_reinstated_did": ["posted publicly and tagged TeamYouTube with the channel URL and the exact label",
+                                "showed the process: a screen recording of scripting, voice and editing, project "
+                                "files, research notes",
+                                "explained any AI use plainly (e.g. a voice clone of the creator's own voice)"],
+    "hand_made_is_not_safe": "Route None (human narrator on camera in one video, original researched scripts, "
+                             "After Effects motion design, ~1 upload a month, 2+ years) was removed for generic or "
+                             "repetitive content and the appeal and a public request were both upheld. What repeats "
+                             "is a fixed house style: one navy/electric-blue palette, glowing map outlines, the same "
+                             "text-box and stamp devices and the logo in one corner in every video and thumbnail.",
+    "linked_channels": "Dec 4: 'Since one of your channels was suspended from YPP, other channels you own will also "
+                       "be suspended, and any new channels will be rejected from YPP'; owners of terminated channels "
+                       "may not use, own or create other channels (circumvention).",
+}
 
 COLLECT: dict[str, Any] = {
     "channel": [
@@ -175,7 +222,9 @@ CHECKS: list[dict[str, Any]] = [
     {"id": "interchangeable_videos", "policy": "ypp_monetization", "weight": "high",
      "question": "Do the channel's videos feel interchangeable from one to the next?",
      "evidence": "TeamYouTube's appeal replies in Nov 2026 judged this across several videos of one channel, not one "
-                 "video at a time; hand-made channels were not exempt.",
+                 "video at a time; hand-made channels were not exempt. Route None (original scripts, human voice, "
+                 "After Effects, monthly uploads) lost YPP in Nov 2026 for generic or repetitive content on the "
+                 "strength of one fixed house style (see enforcement_record).",
      "how_to_check": "Lay out the sampled videos side by side: titles, thumbnails, first 30 s, length, structure of "
                      "the script (hook, sections, ending), visual style and voice.",
      "red_flags": [
@@ -185,10 +234,15 @@ CHECKS: list[dict[str, Any]] = [
          "lengths cluster within a few percent of each other",
          "same voice, same music bed and same graphic devices in every video, with only the words changing",
          "the same situation and outcome repeated (template storylines)",
+         "one fixed house style in every video and thumbnail (one palette, the same graphic devices, the logo in the "
+         "same corner) even when the work is original: a strong brand reads as a template to a quick review",
+         "no human face or voice anywhere on the channel",
      ],
      "fixes": ["vary title shapes and thumbnail layouts across uploads", "vary length within the format",
                "rotate the opening, the section structure and the ending", "change visual devices between videos",
-               "add a human element: a presenter, the owner's own voice or a talking-head intro"]},
+               "add a human element: a presenter, the owner's own voice or a talking-head intro",
+               "keep the brand in the logo, voice and name, and change palette, graphic devices and thumbnail layout "
+               "from story to story"]},
     {"id": "lookalike_channels", "policy": "ypp_monetization", "weight": "high",
      "question": "Does the channel look like other channels made with the same tool or formula?",
      "evidence": "The Nov 2026 wave hit many channels built on one engine's look; cloning another channel's formula "
@@ -231,12 +285,15 @@ CHECKS: list[dict[str, Any]] = [
      "fixes": ["about three uploads a week on a new channel", "irregular gaps rather than a fixed burst schedule"]},
     {"id": "linked_channels", "policy": "ypp_overview", "weight": "high",
      "question": "Does the owner run other channels that are, or could be, suspended or demonetized?",
-     "evidence": "TeamYouTube replies in Nov 2026: one suspended channel blocks YPP for every channel the owner "
-                 "holds.",
+     "evidence": "TeamYouTube replies in Nov-Dec 2026: one suspended channel blocks YPP for every channel the owner "
+                 "holds, and new channels are rejected; a wrong 'related channel' link was also reversed as a review "
+                 "mistake (MundoGokuu, Dec 2), so ask YouTube which channel it means.",
      "how_to_check": "Ask the owner which channels share the account, AdSense or CMS, and their status.",
      "red_flags": ["a suspended or terminated channel on the same account or AdSense",
                    "many near-identical channels under one owner"],
-     "fixes": ["fix or retire the risky channels first", "keep channels distinct from each other"]},
+     "fixes": ["fix or retire the risky channels first", "keep channels distinct from each other",
+               "if YouTube links a channel the owner does not know, ask TeamYouTube which one; check for old test "
+               "channels and anyone with Manager access whose account may be compromised"]},
     {"id": "synthetic_disclosure", "policy": "synthetic_disclosure", "weight": "medium",
      "question": "Are realistic AI-made or altered people, places or events disclosed?",
      "how_to_check": "List shots that show a realistic person, place or event made or altered with AI and check the "
@@ -268,10 +325,14 @@ CHECKS: list[dict[str, Any]] = [
     {"id": "appeal_records", "policy": "ypp_overview", "weight": "low",
      "question": "Could the owner prove the channel's own work in an appeal?",
      "evidence": "Appeals are reviewed internally and a rejection means a 90-day wait before reapplying (TeamYouTube, "
-                 "Nov 2026).",
+                 "Nov 2026); a reapplication after Feb 1 2027 meets the doubled thresholds (ypp_changes_2027). The "
+                 "channels reinstated in Nov-Dec 2026 had shown their process (enforcement_record).",
      "how_to_check": "Ask whether scripts, sources, project files and edit history are kept per video.",
      "red_flags": ["no records of scripts, sources or edits"],
-     "fixes": ["keep scripts, source lists and project files for every upload"]},
+     "fixes": ["keep scripts, source lists and project files for every upload",
+               "record a short screen capture of making one video (script, voice, edit) to attach to an appeal",
+               "if the 90 days end after Feb 1 2027, check the channel meets 8,000 watch hours or 20M Shorts views "
+               "before reapplying"]},
 ]
 
 SCORING = {
@@ -346,6 +407,7 @@ def audit_kit(channel_url: str | None = None, videos_to_sample: int = 10, focus:
         "frames_rubric": FRAMES_RUBRIC,
         "script_review": SCRIPT_REVIEW,
         "checks": checks,
+        "enforcement_record": ENFORCEMENT_RECORD,
         "scoring": SCORING,
         "report_format": REPORT_FORMAT,
         **({"measure_script": measure_script()} if include_script else {}),

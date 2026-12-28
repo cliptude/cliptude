@@ -24,6 +24,11 @@ channel, and three channels demonetized in the Nov 2026 wave: Undead Survived, H
   duplicates), and the template question goes to the agent's eyes on thumbs_sheet.jpg (channel_policy_check rubric).
 - Openings and scripts (word 3-gram Jaccard): Moon 0 / 0 of pairs; the demonetized channels had no English
   captions to compare. Catches a reused script skeleton or recycled narration, not a shared tone.
+- Frames reused (Dec 4 2026 fix): dHash alone matched different motion-graphics frames that share a dark ground and a
+  centred subject. Route None (hand-made football history, navy palette; demonetized Nov 2026) scored 0.515 of pairs
+  "reused" and Moon 0.214 although by eye no clip repeats. A frame now counts as reused only when dHash <= 10 bits AND
+  the mean absolute grey difference at 32x18 is under 8: Route None 0.515 -> 0.03, Moon 0.214 -> 0, Finest Explainer
+  (real repeats) 0.393 -> 0.25 (same at 8, 12 and 16); the other 20 Nov 27 channels stayed 0.
 The thresholds are this kit's starting points, not YouTube's numbers.
 """
 from __future__ import annotations
@@ -39,6 +44,7 @@ THRESHOLDS = {
     "title_formula_min": 0.5,    # word-pair Jaccard of title formulas
     "opening_min": 0.2,          # first 40 spoken words, word 3-gram Jaccard
     "script_min": 0.12,          # whole scripts, word 3-gram Jaccard (different topics sit near 0.01-0.05)
+    "frame_grey_mad_max": 8,     # and mean |grey difference| at 32x18 under 8 (dHash alone matched dark motion graphics)
     "frames_reused_min": 0.3,    # share of one video's frames that are near duplicates of another video's frames
     "risk_share": 0.5, "watch_share": 0.25,
 }
@@ -65,6 +71,15 @@ def dhash(path: Path, size: int = 8) -> int:
         for col in range(size):
             out = (out << 1) | (px[row * (size + 1) + col] > px[row * (size + 1) + col + 1])
     return out
+
+
+def grey_small(path: Path) -> list[int]:
+    from PIL import Image
+    return _pixels(Image.open(path).convert("L").resize((32, 18)))
+
+
+def grey_mad(a: list[int], b: list[int]) -> float:
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
 def bits(a: int, b: int) -> int:
@@ -106,7 +121,7 @@ def load(folder: Path) -> list[dict]:
                 v["opening"], v["script"] = grams(ws[:40]), grams(ws)
         frames = sorted((d / "frames").glob("*.jpg")) if (d / "frames").exists() else []
         if frames:
-            v["frame_files"], v["frames"] = frames, [dhash(f) for f in frames]
+            v["frame_files"], v["frames"] = frames, [(dhash(f), grey_small(f)) for f in frames]
         if len(v) > 2:
             vids.append(v)
     return vids
@@ -155,7 +170,9 @@ def measure(folder: Path) -> dict:
             r["opening"] = round(jaccard(a["opening"], b["opening"]), 3)
             r["script"] = round(jaccard(a["script"], b["script"]), 3)
         if "frames" in a and "frames" in b:
-            hit = sum(1 for fa in a["frames"] if min(bits(fa, fb) for fb in b["frames"]) <= t["near_duplicate_bits"])
+            hit = sum(1 for ha, ga in a["frames"] if any(
+                bits(ha, hb) <= t["near_duplicate_bits"] and grey_mad(ga, gb) < t["frame_grey_mad_max"]
+                for hb, gb in b["frames"]))
             r["frames_reused"] = round(hit / len(a["frames"]), 3)
         rows.append(r)
 

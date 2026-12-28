@@ -7,8 +7,8 @@
     "url": "https://github.com/cliptude/cliptude",
     "source": "github"
   },
-  "websiteUrl": "https://cliptude.com",
-  "version": "1.0.26",
+  "websiteUrl": "https://cliptude.com/",
+  "version": "1.0.27",
   "remotes": [
     {
       "type": "streamable-http",

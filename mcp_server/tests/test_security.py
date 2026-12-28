@@ -277,10 +277,45 @@ class AnnotationsAndUntrustedTextTests(TestCase):
             "start_library_upload", "finish_library_upload", "upload_to_library", "import_media",
             # Media tools: each paid generation (428 price review first) makes a new file.
             "generate_image", "generate_video", "generate_sound_effect", "generate_music", "remove_background",
+            "upscale_image", "upscale_video", "edit_image", "talking_photo", "lipsync_video", "motion_control",
+            "reframe_video", "voice_change", "dub_video", "isolate_voice",
+            "text_to_speech", "text_to_dialogue", "transcribe", "align_text", "separate_stems", "video_to_music",
+            "outpaint_image", "edit_video", "enhance_video", "extend_video", "swap_character",
+            "create_character_sheet", "product_photoshoot", "ad_creatives", "how_i_see", "article_graphic", "motion_graphic", "motion_ad",
+            "musical_card", "short_drama", "remix_video", "ad_multiplier", "ugc_video", "sound_design", "video_redub", "ai_influencer", "virality_check", "stick_figure", "video_effect", "reshoot_scene",
+            # Saved characters: saving changes the account; delete removes one.
+            "save_character", "delete_character",
+            # Saved products: saving changes the account; delete removes one.
+            "save_product", "delete_product",
+            # Footage room: a project copies the user's video; cuts, picks and renders change it; delete removes it.
+            "create_footage_project", "set_footage_cuts", "pick_footage_version", "render_footage",
+            "delete_footage_project",
+            # 3D scenes: create/edit/import/export change the account (queries run code and may keep renders).
+            "create_3d_scene", "fund_3d_scene", "release_3d_scene_budget", "query_3d_scene", "edit_3d_scene", "import_3d_model", "export_3d_scene",
+            "delete_3d_scene",
+            # The user's own Blender: writes their .blend and render files.
+            "run_local_blender",
+            # Style analyses: a new one may cost credits (428 review); applying one changes a template.
+            "analyze_video", "apply_style_analysis",
+            # Clips: make_clips builds files (create_short was removed Dec 6 2026).
+            "make_clips",
+            # Meta Ads: writes change the ad account (spend/delete answer with a 428 review first).
+            "meta_ads_write",
+            # TikTok Ads: same as Meta (spend/delete answer with a 428 review first).
+            "tiktok_ads_write",
+            # Creator Store and ebooks: the store, its products, files, images and links; each ebook step.
+            "create_store", "update_store", "save_store_product", "publish_store_product", "delete_store_product",
+            "start_store_file_upload", "finish_store_file_upload", "add_store_product_image", "create_store_link",
+            "update_store_link", "create_ebook", "edit_ebook_outline", "approve_ebook_step", "redo_ebook_page",
+            "publish_ebook_to_store",
+            # Sponsor Finder: a contact lookup costs credits (listed only when Sponsor Finder is on).
+            "find_brand_contact",
         }
         destructive = {"delete_vector_character", "abort_media_upload", "cancel_job", "cancel_agent_run",
                        "lock_plan", "run_agent", "edit_timeline", "restore_editor_version", "save_remixed_voice",
-                       "delete_designed_voice", "delete_brand_kit"}
+                       "delete_designed_voice", "delete_brand_kit", "delete_character",
+                       "delete_product", "delete_footage_project", "delete_3d_scene", "meta_ads_write",
+                       "tiktok_ads_write", "delete_store_product"}
         for name, tool in self.tools.items():
             ann = tool.annotations
             self.assertIsNotNone(ann, name)

@@ -254,6 +254,15 @@ VISUAL_IDENTITY_DESC = (
     "(#RRGGBB, up to five), fonts ({role: {family, weight}}), background, channel_name, channel_handle. Same as "
     "look_overrides.visual_identity."
 )
+THREED_DESC = (
+    "3D Explainer (format blender_3d_explainer, where offered: get_3d_explainer_options) settings: {art_direction "
+    "(house style id), art_overrides, object_branding: {text (the channel name painted on the objects, e.g. GLASSBOX "
+    "GARAGE; blank = the brand kit's channel name), placements (number_plates, hull_lettering, product_decal, "
+    "backdrop_sign), color ('brand_kit' or #RRGGBB), font ('brand_kit' or a family)}, realism (studio | mixed | hero), "
+    "hero_seconds_max}. Runs on Magma Core (Sonnet) only."
+)
+
+
 BRAND_KIT_INLINE_DESC = (
     "A NEW brand kit to make and attach in this same call, instead of brand_kit_id (not both): an object with "
     "name (required), channel_name, channel_handle (subscribe card), colors (#RRGGBB, up to five), fonts "
@@ -264,7 +273,8 @@ BRAND_KIT_INLINE_DESC = (
 )
 
 
-def build_server(*, with_http_auth: bool = False):
+def build_server(*, with_http_auth: bool = False, profile: str = "full"):
+    """profile="directory" builds the Claude directory tool set (see directory_profile.py)."""
     from mcp.server import MCPServer
     from mcp.types import ToolAnnotations
 
@@ -295,6 +305,10 @@ def build_server(*, with_http_auth: bool = False):
         "For a script only (no MP4), use create_script. For narration audio only, "
         "use create_voiceover. To turn a completed script or voiceover job into an MP4 "
         "on the same job id, use continue_job (do not create a second job). "
+        "create_job is for long videos only (never a short). A 9:16 short (TikTok, Reels, YouTube Shorts) comes from "
+        "the short-form tools: ugc_video (a creator ad for a product or site), short_drama (a micro-drama episode), "
+        "talking_photo (a photo speaking your audio) or musical_card; clips of a finished long video are make_clips / "
+        "get_clips; to copy a video's style, analyze_video once (saved) and pass its id. "
         "Never set prompt to the video title. If the user only named a topic or title, "
         "web-search current facts, write spoken narration, show it to the user to review, and pass it as script. "
         "Size it to the length the user asked for, else the template's duration (list_templates shows it), at about "
@@ -459,13 +473,22 @@ def build_server(*, with_http_auth: bool = False):
     apps = build_apps(_client, _err, local=not with_http_auth)
     if apps is not None:
         kwargs["extensions"] = [apps]
+    directory = profile == "directory"
+    if directory:
+        from cliptude_mcp.directory_profile import INSTRUCTIONS as _DIRECTORY_INSTRUCTIONS
+
+        kwargs["instructions"] = _DIRECTORY_INSTRUCTIONS
     if with_http_auth:
-        from cliptude_mcp.auth import CliptudeTokenVerifier, auth_settings
+        from cliptude_mcp.auth import CliptudeTokenVerifier, auth_settings, directory_resource_url
 
-        kwargs["token_verifier"] = CliptudeTokenVerifier()
-        kwargs["auth"] = auth_settings()
+        resource = directory_resource_url() if directory else None
+        kwargs["token_verifier"] = CliptudeTokenVerifier(resource=resource)
+        kwargs["auth"] = auth_settings(resource=resource)
 
-    mcp = MCPServer("Cliptude", **kwargs)
+    server_name = "Cliptude"
+    if directory:
+        from cliptude_mcp.directory_profile import SERVER_NAME as server_name
+    mcp = MCPServer(server_name, **kwargs)
 
     @mcp.tool(
         title="List templates",
@@ -577,13 +600,17 @@ def build_server(*, with_http_auth: bool = False):
             dict[str, Any] | None,
             Field(description=VISUAL_IDENTITY_DESC),
         ] = None,
+        threed: Annotated[
+            dict[str, Any] | None,
+            Field(description=THREED_DESC),
+        ] = None,
     ) -> dict[str, Any]:
         """Create a ready-to-use template without the create wizard. Values are validated like the wizard; returns the template (use its id in create_job) and `warnings`: choices that will change what the video can show (no footage, AI stills, no graphics). Tell the user every warning in plain words and fix the ones they did not ask for before making a video. People with several channels keep one brand kit per channel: ask which channel the template is for and pass its brand_kit_id, or pass brand_kit to make the channel's kit and attach it in this same call (the result then has brand_kit)."""
         refused = _local_path_refused(remote, ("brand_kit.logo_path", (brand_kit or {}).get("logo_path")))
         if refused:
             return refused
         try:
-            return _client().create_template(name=name, format=format, settings=settings,
+            return _client().create_template(threed=threed, name=name, format=format, settings=settings,
                                              brand_kit_id=brand_kit_id, show_logo=show_logo, look=look,
                                              captions=captions, brand_kit=brand_kit,
                                              look_overrides=look_overrides, visual_identity=visual_identity)
@@ -625,8 +652,20 @@ def build_server(*, with_http_auth: bool = False):
             str | None,
             Field(description='Cliptude Magma\'s option, only with generation_model "magma": "spark", "flow" (default) or "core" (+30 credits a minute).'),
         ] = None,
+        threed: Annotated[
+            dict[str, Any] | None,
+            Field(description=THREED_DESC + " Merged: a key sent replaces it."),
+        ] = None,
+        bookends: Annotated[
+            dict[str, Any] | None,
+            Field(description='Channel intro & outro for every video from the template, free (Faceless Documentary, Top 10, Avatar Video, Vector Explainer, plan jobs). Merged per part: {"sting": {"enabled": true, "asset_id": "<media-library video, at most 15 s, with its sound>", "placement": "after_hook" | "start"}, "outro": {"mode": "off" | "card" | "video", "asset_id": "<video, at most 30 s, for mode video>"}, "sources": {"enabled": true}}. The sting splices in and the narration pauses for it; the card shows the brand kit\'s logo, channel name, the video title and a subscribe button, leaving the right half clear for YouTube end-screen videos; the sources screen lists the research passed as create_job sources plus the footage and image credits. A part whose file is gone is left out and said in get_job warnings.'),
+        ] = None,
+        answer_first_description: Annotated[
+            bool | None,
+            Field(description="Publish kit for videos from this template: the YouTube description opens with a 1-2 sentence direct answer to the video's main question, and chapters are named as the questions they answer (for AI search engines that quote descriptions and chapters). Off (false) by default; same price."),
+        ] = None,
     ) -> dict[str, Any]:
-        """Rename a saved template, give it a channel's brand kit (an existing one by brand_kit_id, or a new one made from brand_kit in the same call), turn its logo on or off, set its Look, or set its model (generation_model; Cliptude Magma with film_mode_tier). Returns the template (brand_kit_id, brand_kit_name, show_logo, look_slug, look_name, generation_model, film_mode_tier; brand_kit when one was made)."""
+        """Rename a saved template, give it a channel's brand kit (an existing one by brand_kit_id, or a new one made from brand_kit in the same call), turn its logo on or off, set its Look, or set its model (generation_model; Cliptude Magma with film_mode_tier), or its intro & outro (bookends), or answer-first publish kit copy (answer_first_description). Returns the template (brand_kit_id, brand_kit_name, show_logo, bookends, look_slug, look_name, generation_model, film_mode_tier; brand_kit when one was made)."""
         refused = _local_path_refused(remote, ("brand_kit.logo_path", (brand_kit or {}).get("logo_path")))
         if refused:
             return refused
@@ -634,7 +673,56 @@ def build_server(*, with_http_auth: bool = False):
             return _client().update_template(template_id, name=name, brand_kit_id=brand_kit_id, show_logo=show_logo, look=look,
                                             captions=captions, brand_kit=brand_kit,
                                             look_overrides=look_overrides, visual_identity=visual_identity,
-                                            generation_model=generation_model, film_mode_tier=film_mode_tier)
+                                            generation_model=generation_model, film_mode_tier=film_mode_tier,
+                                            threed=threed, bookends=bookends,
+                                            answer_first_description=answer_first_description)
+        except Exception as exc:
+            return _err(exc)
+
+    @mcp.tool(
+        title="3D Explainer options",
+        annotations=ToolAnnotations(title="3D Explainer options", read_only_hint=True, open_world_hint=False),
+    )
+    def get_3d_explainer_options() -> dict[str, Any]:
+        """3D Explainer (format blender_3d_explainer): films whose pictures are 3D scenes built and rendered in Blender, written by Cliptude Magma Core (Sonnet) only. Returns the ten house styles (art_direction), the object-branding placements (the channel's name on number plates, hull lettering, a product decal or a backdrop sign), realism levels, prices (credits per minute plus credits per second of hero realism) and the library catalogue. Answers an error when the format is not on for this account. Before create_job: check_3d_topic, then quote_3d_film, and show the user the quote."""
+        try:
+            return _client().threed_options()
+        except Exception as exc:
+            return _err(exc)
+
+    @mcp.tool(
+        title="Check 3D topic",
+        annotations=ToolAnnotations(title="Check 3D topic", read_only_hint=True, open_world_hint=False),
+    )
+    def check_3d_topic(
+        title: Annotated[str, Field(min_length=3, max_length=300, description="The film's title")],
+        prompt: Annotated[str | None, Field(max_length=4000, description="Optional description of the film")] = None,
+        script: Annotated[str | None, Field(max_length=60000, description="Optional: the user's own narration (custom script, or the transcript of their voiceover); judged with the title")] = None,
+    ) -> dict[str, Any]:
+        """Does this topic suit a 3D Explainer? Runs the content check, then a cheap suitability check: verdict (good_fit, fits_with_limits, poor_fit), plain-language reasons, likely library assets, the new hero object, seconds of realistic motion the story needs, and on a poor fit a 3D-friendly reworded title or the advice to make a normal Magma film. A poor fit is refused at create_job, so check first and offer the rewording."""
+        try:
+            return _client().threed_check(title=title, prompt=prompt, script=script)
+        except Exception as exc:
+            return _err(exc)
+
+    @mcp.tool(
+        title="Quote 3D film",
+        annotations=ToolAnnotations(title="Quote 3D film", read_only_hint=True, open_world_hint=False),
+    )
+    def quote_3d_film(
+        template_id: Annotated[str | None, Field(description="A 3D Explainer template (its art direction and realism cap apply)")] = None,
+        title: Annotated[str | None, Field(description="The film's title: its suitability estimate of realistic motion feeds the quote")] = None,
+        prompt: Annotated[str | None, Field(description="Optional description")] = None,
+        script: Annotated[str | None, Field(description="Optional narration: its length sets the minutes")] = None,
+        duration: Annotated[str | None, Field(description="Length bucket from get_3d_explainer_options (durations)")] = None,
+        hero_seconds: Annotated[float | None, Field(description="Override: seconds of realistic hero motion to quote")] = None,
+        voiceover_seconds: Annotated[float | None, Field(description="Length in seconds of the user's own voiceover file (create_job voiceover_path): the film is priced by it")] = None,
+    ) -> dict[str, Any]:
+        """The price of a 3D Explainer film before anything starts: credits (per minute plus per second of hero realism, capped by the template's hero_seconds_max), the breakdown, the film's spending cap and an estimated delivery time. Show it to the user and get their OK before create_job."""
+        try:
+            return _client().threed_quote(template_id=template_id, title=title, prompt=prompt, script=script,
+                                          duration=duration, hero_seconds=hero_seconds,
+                                          voiceover_seconds=voiceover_seconds)
         except Exception as exc:
             return _err(exc)
 
@@ -1318,7 +1406,7 @@ def build_server(*, with_http_auth: bool = False):
         ] = None,
         vector_image_model: Annotated[
             str | None,
-            Field(description='Vector Explainer only: the model that draws the pictures: "gpt_image" (more detail) or "grok" (Grok Imagine: slightly simpler, a third cheaper for Cliptude; same credits). Omit to use the template\'s.'),
+            Field(description='Vector Explainer only: the model that draws the pictures: "grok" (Grok Imagine, the default: slightly simpler, a third cheaper for Cliptude) or "gpt_image" (more detail). Same credits. Omit to use the template\'s.'),
         ] = None,
         pronunciations: Annotated[
             list[dict[str, str]] | None,
@@ -1335,6 +1423,10 @@ def build_server(*, with_http_auth: bool = False):
         look: Annotated[
             str | None,
             Field(description="A Look for this video (slug from list_looks, e.g. old-frontier), overriding the template's: its theme, tone, captions, colours, footage grade and favoured boards. Pass the video's topic to list_looks to get the ones that fit, offer them to the user, and send the one they choose. \"none\" = no Look. Omit to keep the template's. The review shows it, and suggests fitting Looks when the video would have none."),
+        ] = None,
+        keep_colour: Annotated[
+            bool | None,
+            Field(description="true = keep footage and photos in their own colour under a Look that turns them black and white or washes them out (Empire Story, Old Frontier and others; list_looks marks them takes_colour): the Look's black-and-white grade and photo cards are skipped, its colours, graphics and cuts stay. Offer it when the user picks such a Look or says they want colour. false = the Look as designed. Omit to keep the template's. Free."),
         ] = None,
         sponsor: Annotated[
             str | None,
@@ -1355,6 +1447,10 @@ def build_server(*, with_http_auth: bool = False):
         include_aroll: Annotated[
             bool | None,
             Field(description="Cliptude's own A-roll inserts (Faceless Documentary create_job videos only): it reads the script, searches YouTube for 2-4 real clips of people speaking that fit (fewer on short videos) and splices them in with their sound. It picks the clips itself; for a specific clip use aroll. true = on, false = off, omit = the template's setting. Needs general web crawling on."),
+        ] = None,
+        sources: Annotated[
+            list[Any] | str | None,
+            Field(description="The research behind the video: [{\"title\": ..., \"url\": ...}] or one source per line (\"Title - https://...\"). They go in the description's credits block, and on the sources end screen when the template has it on (get_template: bookends.sources). Pass the pages you used to write the script."),
         ] = None,
         brand_kit_id: Annotated[
             int | None,
@@ -1424,11 +1520,13 @@ def build_server(*, with_http_auth: bool = False):
                 visual_direction=visual_direction,
                 captions=captions,
                 look=look,
+                keep_colour=keep_colour,
                 sponsor=sponsor,
                 sponsor_placement=sponsor_placement,
                 sponsor_bumpers=sponsor_bumpers,
                 aroll=aroll,
                 include_aroll=include_aroll,
+                sources=sources,
                 brand_kit_id=brand_kit_id,
             )
         except Exception as exc:
@@ -1707,7 +1805,7 @@ def build_server(*, with_http_auth: bool = False):
         ] = None,
         vector_image_model: Annotated[
             str | None,
-            Field(description='Vector Explainer only: the model that draws the pictures: "gpt_image" (more detail) or "grok" (Grok Imagine: slightly simpler, a third cheaper for Cliptude; same credits). Omit to use the template\'s.'),
+            Field(description='Vector Explainer only: the model that draws the pictures: "grok" (Grok Imagine, the default: slightly simpler, a third cheaper for Cliptude) or "gpt_image" (more detail). Same credits. Omit to use the template\'s.'),
         ] = None,
         pronunciations: Annotated[
             list[dict[str, str]] | None,
@@ -1732,6 +1830,10 @@ def build_server(*, with_http_auth: bool = False):
         aroll: Annotated[
             list[Any] | None,
             Field(description="The user's own A-roll clips (up to 4): media-library videos of someone speaking (an interview answer, a statement, a keynote line), each spliced in between two sentences with its OWN sound and picture: the narration pauses, the clip plays full frame, then the narration resumes, so the video gets that much longer. No cards, labelled A-roll in the editor. Items: \"@clip\" or {\"media\": \"@clip\", \"after\": \"<a line of the script, quoted exactly>\"} (or \"before\": ..., or \"placement\": \"at 2:00\" / \"halfway\" / \"after chapter 2\"). The clip plays at the end of the sentence holding that line; a line the script does not say is refused (code aroll_line_not_in_script). Each clip: a video of at most 3 minutes (trim it first), or an AUDIO file (a call, a voicemail, a podcast or radio quote): it plays over a full-frame waveform card (recorder, clock, playhead) with its words typed as they are heard: give them as \"says\": \"...\" or Cliptude transcribes it. Upload one with start_library_upload / upload_to_library / import_media. Write the narration so it leads into the clip and do not narrate what the clip says. Billed like a sponsor's seconds (render-only rate). Works on plan jobs too (do not plan a shot for it)."),
+        ] = None,
+        sources: Annotated[
+            list[Any] | str | None,
+            Field(description="The research behind the video: [{\"title\": ..., \"url\": ...}] or one source per line (\"Title - https://...\"). They go in the description's credits block, and on the sources end screen when the template has it on (get_template: bookends.sources). Pass the pages you used to write the script."),
         ] = None,
         brand_kit_id: Annotated[
             int | None,
@@ -1787,6 +1889,7 @@ def build_server(*, with_http_auth: bool = False):
                 sponsor_bumpers=sponsor_bumpers,
                 aroll=aroll,
                 brand_kit_id=brand_kit_id,
+                sources=sources,
             )
         except Exception as exc:
             return _err(exc)
@@ -1818,11 +1921,12 @@ def build_server(*, with_http_auth: bool = False):
         types: Annotated[list[str] | None, Field(description="Full entries (description, prop_schema, media_slots, durations, preview) for just these animation types / overlay styles")] = None,
         premium: Annotated[bool, Field(description="Only the premium boards (marked premium: true)")] = False,
         look: Annotated[str | None, Field(description="The job's or template's Look slug (e.g. empire-story). A Look with a spec lists only the boards it allows (look_only_types) and a look_note that says when to use its own boards (e.g. stage_shot on empire-story, article_highlight_push with only a claim on patch-notes); check_plan refuses every other board on that Look (look_board_banned). Without look the look-only boards (each entry marks look_only and the looks it belongs to) are left out, and check_plan refuses them on a video without their Look (look_only_board). Always pass it when the job has a Look.")] = None,
+        standalone: Annotated[bool, Field(description="Only the graphics motion_graphic can make by themselves (no video needed), each with the aspect_ratios it reads well in")] = False,
     ) -> dict[str, Any]:
         """Every motion graphic Cliptude can render: planner kinds, ~460 animation types and 20 overlay text styles. Pass look= when the job has a Look: some Looks allow only their own boards, and the catalog then lists only those (the rest are refused by check_plan). Read compact first, then fetch full entries for the types you intend to use: their props, media slots, hold times, caps and preview video. Entries marked `premium: true` are the premium boards (newest designs, each with its own timed sound cues); premium=true lists only those. Also lists `transitions` (slugs for beats[].transition_in), `reveal_styles` (beats[].reveal_next, with preview videos), `clip_effects` (beats[].clip_effect: a CapCut-style look or camera move on a beat's picture) and `sounds` (ids for graphic sound, transition_sound, reveal_sound and sfx, with a preview link to each file)."""
         try:
             return _client().get_kind_catalog(format=format, theme=theme, compact=compact and not types, types=types, premium=premium,
-                                              look=look)
+                                              look=look, **({"standalone": True} if standalone else {}))
         except Exception as exc:
             return _err(exc)
 
@@ -2178,7 +2282,8 @@ def build_server(*, with_http_auth: bool = False):
                 "{op:'set_transition', from_id, to_id, kind, direction?, duration_s?} (the join between two clips; "
                 "kind 'none' removes it); {op:'set_captions', enabled:true|false} (captions are off by default on every "
                 "video; this shows or hides them all); {op:'set_caption_style', style:{color, activeColor, appearedColor, "
-                "fontSize, ...}, item_ids?} (every caption when item_ids is omitted; wording follows the narration; also "
+                "fontSize, top, ...}, item_ids?} (every caption when item_ids is omitted; top in px lifts the given captions "
+                "clear of a board's text near the bottom; wording follows the narration; also "
                 "turns captions on unless enabled:false); "
                 "{op:'set_music', library_file?|keep?|url?, volume?, remove?} (library_file from get_template_options); "
                 "{op:'set_background', keep|url}; {op:'add_sfx', sound, start_s, volume?} (sound id from "
@@ -2344,6 +2449,44 @@ def build_server(*, with_http_auth: bool = False):
     from cliptude_mcp.media_tools import register_media_tools
 
     register_media_tools(mcp, _client, _err)
+    from cliptude_mcp.style_tools import register_style_tools
+
+    register_style_tools(mcp, _client, _err)
+    from cliptude_mcp.shorts_tools import register_shorts_tools
+
+    register_shorts_tools(mcp, _client, _err)
+    from cliptude_mcp.character_tools import register_character_tools
+
+    register_character_tools(mcp, _client, _err)
+    from cliptude_mcp.product_tools import register_product_tools
+
+    register_product_tools(mcp, _client, _err)
+    from cliptude_mcp.store_tools import register_store_tools  # Creator Stores + the ebook builder
+
+    register_store_tools(mcp, _client, _err)
+    from cliptude_mcp.footage_tools import register_footage_tools
+
+    register_footage_tools(mcp, _client, _err)
+    from cliptude_mcp.scene3d_tools import register_scene3d_tools
+
+    register_scene3d_tools(mcp, _client, _err)
+    if not directory:  # sponsor finder: only when Provider Settings -> Sponsor Finder is on (asked once, at startup)
+        from cliptude_mcp.client import resolve_base_url
+        from cliptude_mcp.sponsor_tools import register_sponsor_tools
+
+        register_sponsor_tools(mcp, _client, _err, base_url=resolve_base_url())
+    if not directory:  # Meta Ads: own-account only until Meta's app review (portal/meta_ads_mcp.py)
+        from cliptude_mcp.meta_ads_tools import register_meta_ads_tools
+
+        register_meta_ads_tools(mcp, _client, _err)
+        # TikTok Ads: the user's own ad accounts via TikTok for Business's MCP server (portal/tiktok_ads_mcp.py)
+        from cliptude_mcp.tiktok_ads_tools import register_tiktok_ads_tools
+
+        register_tiktok_ads_tools(mcp, _client, _err)
+    if not with_http_auth:  # the user's own Blender: only when this server runs on their computer
+        from cliptude_mcp.scene3d_tools import register_local_blender_tools
+
+        register_local_blender_tools(mcp)
     from cliptude_mcp.agent_tools import register_agent_tools
 
     register_agent_tools(mcp, _client, _err)
@@ -2379,6 +2522,10 @@ def build_server(*, with_http_auth: bool = False):
             "pass them on create_job to override the template."
         )
 
+    if directory:
+        from cliptude_mcp.directory_profile import apply_directory_profile
+
+        apply_directory_profile(mcp)
     name_tool_calls(mcp)
     return mcp
 
@@ -2431,7 +2578,7 @@ def _cors_json(payload: dict[str, Any]):
     return response
 
 
-def _discovery_starlette(inner):
+def _discovery_starlette(inner, directory_inner=None):
     """Cursor's OAuth callback rediscovers AS via origin-root well-known, not WWW-Authenticate.
 
     RFC 9728 path-inserted metadata lives at /.well-known/oauth-protected-resource/mcp.
@@ -2460,18 +2607,38 @@ def _discovery_starlette(inner):
     async def prm(_request):
         return _cors_json(protected_resource_metadata())
 
+    async def directory_prm(_request):
+        from cliptude_mcp.auth import directory_resource_url
+
+        return _cors_json(protected_resource_metadata(directory_resource_url()))
+
     async def oauth_as(_request):
         return _cors_json(authorization_server_metadata())
 
     inner_lifespan = inner.router.lifespan_context
+    directory_lifespan = directory_inner.router.lifespan_context if directory_inner is not None else None
 
     @asynccontextmanager
     async def lifespan(app):
         async with inner_lifespan(inner):
-            yield
+            if directory_lifespan is None:
+                yield
+            else:
+                async with directory_lifespan(directory_inner):
+                    yield
 
+    # The Claude directory profile (directory_profile.py) lives at /directory/mcp on the same origin; its RFC 9728
+    # document is path-inserted like the full server's.
+    directory_routes = []
+    if directory_inner is not None:
+        directory_routes = [
+            Route("/.well-known/oauth-protected-resource/directory/mcp", directory_prm, methods=["GET"]),
+            Route("/.well-known/oauth-protected-resource/directory/mcp", options, methods=["OPTIONS"]),
+            Mount("/directory", app=directory_inner),
+        ]
     return Starlette(
         routes=[
+            *directory_routes,
             Route("/.well-known/oauth-protected-resource", prm, methods=["GET"]),
             Route("/.well-known/oauth-protected-resource", options, methods=["OPTIONS"]),
             Route("/.well-known/oauth-authorization-server", oauth_as, methods=["GET"]),
@@ -2480,6 +2647,18 @@ def _discovery_starlette(inner):
         ],
         lifespan=lifespan,
     )
+
+
+def _streamable_app(mcp, host: str, transport_security):
+    for attr in ("streamable_http_app", "http_app"):
+        fn = getattr(mcp, attr, None)
+        if not callable(fn):
+            continue
+        try:
+            return fn(host=host, transport_security=transport_security)
+        except TypeError:
+            return fn()
+    return None
 
 
 def _run_http(mcp, host: str, port: int) -> None:
@@ -2509,7 +2688,12 @@ def _run_http(mcp, host: str, port: int) -> None:
         return
     import uvicorn
 
-    uvicorn.run(_discovery_starlette(inner), host=host, port=port)
+    directory_inner = None
+    if (os.environ.get("CLIPTUDE_MCP_DIRECTORY") or "1").strip().lower() not in {"0", "false", "no", "off"}:
+        directory_inner = _streamable_app(
+            build_server(with_http_auth=True, profile="directory"), host, transport_security
+        )
+    uvicorn.run(_discovery_starlette(inner, directory_inner), host=host, port=port)
 
 
 def main() -> None:

@@ -14,6 +14,17 @@ def _resource_url() -> str:
     return (os.environ.get("MCP_RESOURCE_URL") or "https://mcp.cliptude.com/mcp").rstrip("/")
 
 
+def directory_resource_url() -> str:
+    """The Claude directory profile's resource: the same origin, served under /directory (directory_profile.py)."""
+    explicit = (os.environ.get("MCP_DIRECTORY_RESOURCE_URL") or "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    from urllib.parse import urlparse
+
+    parsed = urlparse(_resource_url())
+    return f"{parsed.scheme}://{parsed.netloc}/directory/mcp"
+
+
 def _issuer_url() -> str:
     return (os.environ.get("OAUTH_ISSUER") or "https://cliptude.com").rstrip("/")
 
@@ -24,9 +35,10 @@ class CliptudeTokenVerifier:
     Verification is delegated to GET /api/v1/account so this process never imports Django.
     """
 
-    def __init__(self, base_url: str | None = None, timeout: float = 10.0):
+    def __init__(self, base_url: str | None = None, timeout: float = 10.0, resource: str | None = None):
         self.base_url = (base_url or resolve_base_url()).rstrip("/")
         self.timeout = timeout
+        self.resource = (resource or "").rstrip("/") or None
 
     async def verify_token(self, token: str) -> Any:
         token = (token or "").strip()
@@ -62,31 +74,31 @@ class CliptudeTokenVerifier:
                 token=token,
                 client_id=email or "cliptude",
                 scopes=["jobs"],
-                resource=_resource_url(),
+                resource=self.resource or _resource_url(),
             )
         return AccessToken(
             token=token,
             client_id=email or "cliptude",
             scopes=["jobs"],
-            resource=_resource_url(),
+            resource=self.resource or _resource_url(),
         )
 
 
-def auth_settings():
+def auth_settings(resource: str | None = None):
     from pydantic import AnyHttpUrl
     from mcp.server.auth.settings import AuthSettings
 
     return AuthSettings(
         issuer_url=AnyHttpUrl(_issuer_url()),
-        resource_server_url=AnyHttpUrl(_resource_url()),
+        resource_server_url=AnyHttpUrl(resource or _resource_url()),
         required_scopes=["jobs"],
     )
 
 
-def protected_resource_metadata() -> dict[str, Any]:
+def protected_resource_metadata(resource: str | None = None) -> dict[str, Any]:
     """RFC 9728 document. Served at both path-inserted and origin-root well-known URLs."""
     return {
-        "resource": _resource_url(),
+        "resource": resource or _resource_url(),
         "authorization_servers": [_issuer_url()],
         "bearer_methods_supported": ["header"],
         "scopes_supported": ["jobs"],

@@ -75,6 +75,13 @@ REVIEW_TOOLS: tuple[str, ...] = (
     "create_job", "create_plan_job", "create_script", "create_voiceover", "continue_job", "render_product_video",
     "draft_product_script", "run_agent", "render_project", "create_avatar",
     "generate_image", "generate_video", "generate_sound_effect", "generate_music", "remove_background",
+    "upscale_image", "upscale_video", "edit_image", "talking_photo", "lipsync_video", "motion_control",
+    "reframe_video", "voice_change", "dub_video", "isolate_voice",
+    "text_to_speech", "text_to_dialogue", "transcribe", "align_text", "separate_stems", "video_to_music",
+    "outpaint_image", "edit_video", "enhance_video", "extend_video", "swap_character",
+    "create_character_sheet", "product_photoshoot", "ad_creatives", "how_i_see", "article_graphic", "motion_graphic",
+    "musical_card", "short_drama", "remix_video", "ad_multiplier", "ugc_video", "sound_design", "video_redub", "ai_influencer", "virality_check", "stick_figure", "video_effect", "reshoot_scene", "motion_ad",
+    "create_ebook",
 )
 # Of those, the ones that take acknowledge ids (the job review's acknowledgements_required).
 ACKNOWLEDGE_TOOLS: frozenset[str] = frozenset({
@@ -292,7 +299,10 @@ def build_apps(
         try:
             job = client().get_job(job_id)
         except Exception as exc:
-            return err(exc)
+            # A short_drama / generate_video / other media-tool result is a generation, not a job: play it the same way
+            # (4 Dec: claude.ai passed the short_drama generation id and the player showed "Job not found.").
+            generation = _generation(client, job_id)
+            return generation_video_payload(generation, job_id) if generation else err(exc)
         return video_payload(job, job_id)
 
     @apps.tool(
@@ -411,6 +421,35 @@ def video_payload(job: Any, job_id: str) -> dict[str, Any]:
         "note": (
             "Saved on this computer: open path." if output.get("path") and not output.get("url") else ""
         ),
+    }
+
+
+def _generation(client: Callable[[], Any], generation_id: str) -> dict[str, Any] | None:
+    """The media-tool generation with this id, or None when there is none."""
+    try:
+        data = client().request("GET", f"/api/v1/media-tools/generations/{generation_id}")
+    except Exception:
+        return None
+    return data if isinstance(data, dict) and data.get("generation_id") else None
+
+
+def generation_video_payload(generation: dict[str, Any], generation_id: str) -> dict[str, Any]:
+    """show_video's answer for a media-tool generation (short_drama, generate_video, ...): its MP4 once completed."""
+    status = str(generation.get("status") or "")
+    url = str(generation.get("url") or "")
+    if status == "completed" and url and not str(generation.get("content_type") or "video/").startswith("video/"):
+        return {"error": "That generation is not a video."}
+    progress = generation.get("progress")
+    return {
+        "job_id": str(generation.get("generation_id") or generation_id),
+        "title": str(generation.get("title") or ""),
+        "status": status,
+        "progress": None,
+        "current_step": progress if isinstance(progress, str) else "",
+        "error": str(generation.get("error") or ""),
+        "url": url if status == "completed" else "",
+        "path": "",
+        "note": "",
     }
 
 

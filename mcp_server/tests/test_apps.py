@@ -250,6 +250,30 @@ class NewToolPayloadTests(TestCase):
         pending = apps.video_payload({"id": "abc12345", "status": "processing", "progress": 40, "output": {}}, "abc12345")
         self.assertEqual(pending["url"], "")
 
+    def test_show_video_plays_a_media_tool_generation(self):
+        """show_video with a short_drama generation id (not a job) plays the generation's MP4 instead of "Job not found."."""
+        class Client:
+            def get_job(self, job_id):
+                raise RuntimeError("Job not found.")
+
+            def request(self, method, path, **kw):
+                assert path == "/api/v1/media-tools/generations/gen12345"
+                return {"generation_id": "gen12345", "tool": "short_drama", "status": "completed",
+                        "url": "https://cdn.cliptude.com/media-tools/u/gen12345.mp4", "content_type": "video/mp4"}
+
+        out = apps._generation(Client, "gen12345")
+        payload = apps.generation_video_payload(out, "gen12345")
+        self.assertEqual((payload["url"], payload["status"]), ("https://cdn.cliptude.com/media-tools/u/gen12345.mp4", "completed"))
+        running = apps.generation_video_payload({"generation_id": "g", "status": "running", "progress": "Animating 2 clips"}, "g")
+        self.assertEqual((running["url"], running["current_step"]), ("", "Animating 2 clips"))
+        self.assertIn("error", apps.generation_video_payload({"status": "completed", "url": "u", "content_type": "image/png"}, "g"))
+
+        class NoJobNoGeneration(Client):
+            def request(self, method, path, **kw):
+                raise RuntimeError("Generation not found.")
+
+        self.assertIsNone(apps._generation(NoJobNoGeneration, "nothing1"))
+
     def test_publish_kit_keeps_thumbnails_titles_description_and_tags(self):
         data = {"project": {"id": 9, "title": "TSMC", "thumbnails": {"status": "completed", "items": [{"url": "https://cdn.cliptude.com/t.jpg", "label": "Thumbnail 1"}]},
                             "publish_metadata": {"title_variants": ["A", "B"], "description": "D", "chapters": "00:00 Intro",

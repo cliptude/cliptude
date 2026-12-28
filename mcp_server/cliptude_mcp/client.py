@@ -585,12 +585,14 @@ class CliptudeClient:
                         brand_kit_id: int | None = None, show_logo: bool | None = None,
                         look: str | None = None, captions: bool | None = None,
                         brand_kit: dict[str, Any] | None = None, look_overrides: dict[str, Any] | None = None,
-                        visual_identity: dict[str, Any] | None = None) -> Any:
+                        visual_identity: dict[str, Any] | None = None, threed: dict[str, Any] | None = None) -> Any:
         """Create a ready-to-use template from settings (no create wizard); optional brand kit (an existing one by
         id, or ``brand_kit``: a new kit made and attached in the same call), logo, Look and whole-video captions
-        (off by default)."""
+        (off by default). ``threed``: 3D Explainer settings (art_direction, object_branding, realism, ...)."""
         new_kit = self._inline_brand_kit(brand_kit, brand_kit_id)
         settings = dict(settings or {})
+        if threed is not None:
+            settings["threed"] = threed
         if captions is not None:
             settings["captions_enabled"] = bool(captions)
         body: dict[str, Any] = {"name": name, "format": format, "settings": settings}
@@ -615,12 +617,17 @@ class CliptudeClient:
                         captions: bool | None = None, brand_kit: dict[str, Any] | None = None,
                         look_overrides: dict[str, Any] | None = None,
                         visual_identity: dict[str, Any] | None = None,
-                        generation_model: str | None = None, film_mode_tier: str | None = None) -> Any:
+                        generation_model: str | None = None, film_mode_tier: str | None = None,
+                        threed: dict[str, Any] | None = None,
+                        bookends: dict[str, Any] | None = None, product_pitch: Any = None,
+                        answer_first_description: bool | None = None) -> Any:
         """Rename a template, set its brand kit (0 = the user's default kit, or ``brand_kit``: a new kit made and
         attached in the same call), its logo switch, its Look ('' removes the Look), its whole-video captions, or its
         model (generation_model, and Cliptude Magma's film_mode_tier)."""
         new_kit = self._inline_brand_kit(brand_kit, brand_kit_id)
         body: dict[str, Any] = {}
+        if threed is not None:
+            body["threed"] = threed
         if generation_model is not None:
             body["generation_model"] = generation_model
         if film_mode_tier is not None:
@@ -639,9 +646,44 @@ class CliptudeClient:
             body["brand_kit_id"] = brand_kit_id or None
         if new_kit is not None:
             body["brand_kit"] = new_kit
+        if bookends is not None:
+            body["bookends"] = bookends
+        if product_pitch is not None:
+            # One of the user's store products pitched in every video; "off" turns it off.
+            body["product_pitch"] = None if product_pitch == "off" else product_pitch
         if show_logo is not None:
             body["show_logo"] = bool(show_logo)
+        if answer_first_description is not None:
+            body["answer_first_description"] = bool(answer_first_description)
         return self.request("PATCH", f"/api/v1/templates/{_uuid_seg(template_id, 'template_id')}", json_body=body)
+
+    # ------------------------------------------------------------------ 3D Explainer
+    def threed_options(self) -> Any:
+        """3D Explainer: house styles, object-branding placements, realism levels, prices and the library catalogue."""
+        return self.request("GET", "/api/v1/3d-explainer/options")
+
+    def threed_check(self, *, title: str, prompt: str | None = None, script: str | None = None) -> Any:
+        """Does this topic suit a 3D Explainer? Verdict, reasons, likely library assets, hero object, seconds of
+        realistic motion, and a 3D-friendly rewording when it is a poor fit. ``script``: the user's own narration
+        (judged with the title)."""
+        body: dict[str, Any] = {"title": title}
+        if prompt:
+            body["prompt"] = prompt
+        if script:
+            body["script"] = script
+        return self.request("POST", "/api/v1/3d-explainer/suitability", json_body=body)
+
+    def threed_quote(self, *, template_id: str | None = None, title: str | None = None, prompt: str | None = None,
+                     script: str | None = None, duration: str | None = None, threed: dict[str, Any] | None = None,
+                     hero_seconds: float | None = None, tracking_seconds: float | None = None,
+                     voiceover_seconds: float | None = None) -> Any:
+        """Price of a 3D Explainer film before it starts: credits, breakdown, spending cap, delivery time. An
+        uploaded voiceover is priced by its length (``voiceover_seconds``), a script by its words."""
+        body: dict[str, Any] = {k: v for k, v in {
+            "template_id": template_id, "title": title, "prompt": prompt, "script": script, "duration": duration,
+            "threed": threed, "hero_seconds": hero_seconds, "tracking_seconds": tracking_seconds,
+            "voiceover_seconds": voiceover_seconds}.items() if v is not None}
+        return self.request("POST", "/api/v1/3d-explainer/quote", json_body=body)
 
     def list_looks(self, topic: str | None = None, format: str | None = None, genre: str | None = None,
                    category: str | None = None) -> Any:
@@ -837,6 +879,31 @@ class CliptudeClient:
                 pass
             raise
 
+    def upload_store_file(self, path: str | Path) -> dict[str, Any]:
+        """Upload a local file for a Creator Stores product (the file buyers get, or an image) through the signed-URL
+        flow (/api/v1/store/uploads, private storage, up to 2 GB). Returns {upload_key, size}: pass upload_key to the
+        product (save / file) or to its images."""
+        path = self._local_file(path, "path")
+        if not path.is_file():
+            raise CliptudeApiError(f"File not found: {path}")
+        init = self.request("POST", "/api/v1/store/uploads/init", json_body={
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "content_type": mimetypes.guess_type(path.name)[0] or "application/octet-stream",
+        })
+        body = {"key": (init or {}).get("key"), "upload_id": (init or {}).get("upload_id")}
+        try:
+            self._upload_parts(path, init, "/api/v1/store/uploads/sign-parts", path.name)
+            done = self.request("POST", "/api/v1/store/uploads/complete", json_body=body,
+                                timeout=max(self.timeout, 180.0))
+        except Exception:
+            try:
+                self.request("POST", "/api/v1/store/uploads/abort", json_body=body)
+            except Exception:
+                pass
+            raise
+        return {**(done or {}), "file_name": path.name}
+
     def upload_many_to_library(self, paths: list[str | Path], *, folder: str | None = None,
                                screenshot: bool | None = None) -> dict[str, Any]:
         """Upload several local files (one at a time; a failure does not stop the rest). Returns
@@ -960,6 +1027,7 @@ class CliptudeClient:
         visual_direction: str | None = None,
         captions: bool | None = None,
         look: str | None = None,
+        keep_colour: bool | None = None,
         brand_kit_id: int | None = None,
         review_token: str | None = None,
         acknowledge: list[str] | None = None,
@@ -969,9 +1037,13 @@ class CliptudeClient:
         sponsor_bumpers: bool | None = None,
         aroll: Any = None,
         include_aroll: bool | None = None,
+        sources: Any = None,
         intake_id: str | None = None,
         skill_version: str | None = None,
+        product_pitch: Any = None,
     ) -> Any:
+        """Create a job. ``product_pitch``: this video's store product pitch over the template's ({"product_id", "placement",
+        "notes"}, a product id, or "off"); None keeps the template's."""
         if voiceover_path and voiceover_url:
             raise CliptudeApiError("Give voiceover_path or voiceover_url, not both.")
         # A sponsored segment and A-roll clips are sentences in the description, the same on every path.
@@ -1047,6 +1119,7 @@ class CliptudeClient:
                 thumbnail=thumbnail,
                 captions=captions,
                 look=look,
+                keep_colour=keep_colour,
                 brand_kit_id=brand_kit_id,
                 review=_review_job_fields(review_token, acknowledge, review_only, intake_id=intake_id,
                                           skill_version=skill_version),
@@ -1069,8 +1142,12 @@ class CliptudeClient:
                 **({"visual_direction": visual_direction} if visual_direction else {}),
                 **({"captions": "true" if captions else "false"} if captions is not None else {}),
                 **({"look": str(look).strip() or "none"} if look is not None else {}),
+                **({"keep_colour": "true" if keep_colour else "false"} if keep_colour is not None else {}),
                 **({"brand_kit_id": str(int(brand_kit_id))} if brand_kit_id is not None else {}),
                 **({"include_aroll": "true" if include_aroll else "false"} if include_aroll is not None else {}),
+                **({"sources": sources if isinstance(sources, str) else json.dumps(sources)} if sources else {}),
+                **({"product_pitch": product_pitch if isinstance(product_pitch, str) else json.dumps(product_pitch)}
+                   if product_pitch is not None else {}),
                 **({"prompt": prompt} if prompt else {}),
                 **_review_job_fields(review_token, acknowledge, review_only, as_strings=True, intake_id=intake_id,
                                     skill_version=skill_version),
@@ -1100,6 +1177,10 @@ class CliptudeClient:
             body["render_only"] = True
         if include_aroll is not None:
             body["include_aroll"] = bool(include_aroll)
+        if sources:
+            body["sources"] = sources
+        if product_pitch is not None:
+            body["product_pitch"] = None if product_pitch == "off" else product_pitch
         body.update(_avatar_job_fields(
             avatar_intro_only, avatar_ai_footage,
             avatar_profile_id=avatar_profile_id, avatar_engine=avatar_engine,
@@ -1122,6 +1203,8 @@ class CliptudeClient:
             body["captions"] = bool(captions)
         if look is not None:
             body["look"] = str(look).strip()
+        if keep_colour is not None:
+            body["keep_colour"] = bool(keep_colour)
         if brand_kit_id is not None:
             # The job's own brand kit (0 = the default kit); omitted = the template's.
             body["brand_kit_id"] = int(brand_kit_id)
@@ -1227,6 +1310,7 @@ class CliptudeClient:
         thumbnail: dict[str, str] | None = None,
         captions: bool | None = None,
         look: str | None = None,
+        keep_colour: bool | None = None,
         brand_kit_id: int | None = None,
         review: dict[str, Any] | None = None,
     ) -> Any:
@@ -1237,6 +1321,9 @@ class CliptudeClient:
         if look is not None:
             captions_field["look"] = str(look).strip()
             captions_str["look"] = str(look).strip() or "none"
+        if keep_colour is not None:
+            captions_field["keep_colour"] = bool(keep_colour)
+            captions_str["keep_colour"] = "true" if keep_colour else "false"
         if brand_kit_id is not None:
             captions_field["brand_kit_id"] = int(brand_kit_id)
             captions_str["brand_kit_id"] = str(int(brand_kit_id))
@@ -1557,8 +1644,9 @@ class CliptudeClient:
         types: list[str] | None = None,
         premium: bool = False,
         look: str | None = None,
+        standalone: bool = False,
     ) -> Any:
-        """Every graphic an agent can place. compact: one summary line each; types: full entries for those;
+        """Every graphic an agent can place. standalone: only those motion_graphic draws by themselves. compact: one summary line each; types: full entries for those;
         premium: only the premium boards; look: the job's Look slug (a Look with a spec lists only its own boards,
         and check_plan refuses the others)."""
         params = {k: v for k, v in (("format", format), ("theme", theme), ("look", look)) if v}
@@ -1568,6 +1656,8 @@ class CliptudeClient:
             params["premium"] = "1"
         if types:
             params["types"] = ",".join(types)
+        if standalone:
+            params["standalone"] = "1"
         return self.request("GET", "/api/v1/catalog/kinds", params=params or None)
 
     def put_plan(self, job_id: str, plan: dict[str, Any], *, dry_run: bool = True,

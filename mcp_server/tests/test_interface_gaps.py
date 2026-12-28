@@ -31,6 +31,8 @@ class McpSurfaceTests(TestCase):
         server, tools = _tools()
         texts = [server.instructions or ""]
         for tool in tools.values():
+            if tool.name == "article_graphic":  # its "whiteboard" is a drawing type, not the retired video format
+                continue
             texts.append(tool.description or "")
             texts.append(str(tool.input_schema))
         blob = "\n".join(texts)

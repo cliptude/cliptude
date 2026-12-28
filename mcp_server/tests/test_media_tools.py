@@ -63,6 +63,43 @@ class MediaToolRegistrationTests(TestCase):
         self.assertEqual((method, path), ("POST", "/api/v1/media-tools/image"))
         self.assertEqual(req.call_args.kwargs["json_body"], {"prompt": "A lighthouse at dusk", "model": "grok"})
 
+    def test_article_graphic_posts_one_body_with_the_extras_merged_in(self):
+        with patch.object(CliptudeClient, "request",
+                          side_effect=CliptudeApiError("review_required", status=428, payload=REVIEW)) as req:
+            out = _call(self.mcp, "article_graphic", {
+                "type": "whiteboard", "layout": "loop", "title": "The loop",
+                "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}, {"id": "c", "label": "C"}],
+                "extra": {"footer": "@cliptude"}})
+        self.assertEqual(out["status"], 428)
+        self.assertEqual(req.call_args.args, ("POST", "/api/v1/media-tools/article_graphic"))
+        body = req.call_args.kwargs["json_body"]
+        self.assertEqual((body["type"], body["layout"], body["footer"]), ("whiteboard", "loop", "@cliptude"))
+        self.assertNotIn("extra", body)
+        self.assertIn("article_graphic", PAID_MEDIA_TOOLS)
+
+    def test_motion_graphic_posts_the_graphic_and_its_fields(self):
+        with patch.object(CliptudeClient, "request",
+                          side_effect=CliptudeApiError("review_required", status=428, payload=REVIEW)) as req:
+            out = _call(self.mcp, "motion_graphic", {"graphic": "counter_animation", "props": {"endValue": 240}})
+        self.assertEqual(out["status"], 428)
+        self.assertEqual(req.call_args.args, ("POST", "/api/v1/media-tools/motion_graphic"))
+        self.assertEqual(req.call_args.kwargs["json_body"], {"graphic": "counter_animation", "props": {"endValue": 240}})
+        self.assertIn("motion_graphic", PAID_MEDIA_TOOLS)
+
+    def test_how_i_see_posts_the_carousel_and_waits_for_the_writing(self):
+        with patch.object(CliptudeClient, "request",
+                          side_effect=CliptudeApiError("review_required", status=428, payload=REVIEW)) as req:
+            out = _call(self.mcp, "how_i_see", {"topic": "AI engineering components", "slide_count": 4,
+                                                "handle": "cliptude"})
+        self.assertEqual(out["status"], 428)
+        self.assertEqual(req.call_args.args, ("POST", "/api/v1/media-tools/how_i_see"))
+        self.assertEqual(req.call_args.kwargs["json_body"],
+                         {"topic": "AI engineering components", "slide_count": 4, "handle": "cliptude"})
+        self.assertGreaterEqual(req.call_args.kwargs["timeout"], 180)
+        self.assertIn("how_i_see", self.tools)
+        self.assertIn("The review shows the words", self.tools["how_i_see"].description)
+        self.assertIn("review_token", self.tools["how_i_see"].parameters["properties"])
+
     def test_get_generation_polls_the_users_generation(self):
         with patch.object(CliptudeClient, "request", return_value={"status": "completed", "url": "https://x"}) as req:
             out = _call(self.mcp, "get_generation", {"generation_id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427"})
